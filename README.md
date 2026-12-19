@@ -55,7 +55,9 @@ uv run --frozen uvicorn ditmos.api:app --host 127.0.0.1 --port 8000
 # Для дефолтных лимитов (50 МБ / 100 000 строк) используйте мини-батч:
 uv run --frozen python - <<'PY'
 import pandas as pd
-pd.read_csv("artifacts/test_features.csv", nrows=20).to_csv("artifacts/test_features_mini.csv", index=False)
+pd.read_csv(
+    "artifacts/test_features.csv", nrows=20, dtype=str, keep_default_na=False
+).to_csv("artifacts/test_features_mini.csv", index=False)
 PY
 curl -s -F "file=@artifacts/test_features_mini.csv" "http://127.0.0.1:8000/predict"
 # Для полного T+1 (63 МБ, 434 863 строки) поднимите лимиты:
@@ -136,4 +138,4 @@ uv run --frozen python scripts/verify_unlabeled.py --input artifacts/test_featur
 uv run --frozen python scripts/policy_curve.py --train data/raw/train_binar.csv --artifact artifacts/model --output artifacts/policy_curve.json
 ```
 
-Ожидаемо: тесты зелёные; `verify_unlabeled` возвращает `ok: true` (включая `id_order_matches_input` и `drift_report_fields_present`) и `alert_count = 21743` для 434 863 строк при бюджете 5%; `validation_report.json` — `accepted_with_warnings` (22 предупреждения, 9 drift-срабатываний, включая `out_of_range_add` по `add2`); `predictions.csv` — ровно `id,score,alert` в порядке входа. Реальные артефакты и сырые CSV лежат только локально (`artifacts/`, `data/raw/` — gitignored).
+Ожидаемо: тесты зелёные; `verify_unlabeled` возвращает `ok: true` (включая `id_order_matches_input` и `drift_report_fields_present`) и `alert_count = 21743` для 434 863 строк при бюджете 5%; `validation_report.json` — `accepted_with_warnings` (22 предупреждения, из них 9 drift-срабатываний; `out_of_range_add` по `add2` — отдельное предупреждение, не drift-порог); `predictions.csv` — ровно `id,score,alert` в порядке входа. Реальные артефакты и сырые CSV лежат только локально (`artifacts/`, `data/raw/` — gitignored).

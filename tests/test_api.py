@@ -262,7 +262,8 @@ async def test_api_health_responsive_during_response_building(
 
     def slow_build(self, report, pred):
         started.set()
-        release.wait(timeout=10)
+        if not release.wait(timeout=10):
+            raise TimeoutError("release event was not set")
         return orig_build(self, report, pred)
 
     monkeypatch.setattr(PredictionHandler, "_build_predict_response", slow_build)
@@ -278,6 +279,7 @@ async def test_api_health_responsive_during_response_building(
         elapsed = time.perf_counter() - t0
         assert h.status_code == 200
         assert elapsed < 1.0
+        assert not task.done()
         release.set()
         resp = await task
         assert resp.status_code == 200
@@ -318,7 +320,8 @@ async def test_api_health_responsive_during_blocking_predict(tiny_artifact_dir):
 
     def slow(payload, *, strict, max_rows):
         started.set()
-        release.wait(timeout=10)
+        if not release.wait(timeout=10):
+            raise TimeoutError("release event was not set")
         return orig(payload, strict=strict, max_rows=max_rows)
 
     service.predict_payload_sync = slow  # type: ignore[method-assign]
