@@ -1,0 +1,24 @@
+services:
+  api:
+    build: .
+    image: ditmos-api:latest
+    container_name: ditmos-api
+    ports:
+      - "${DITMOS_API_PORT:-8000}:8000"
+    environment:
+      # Модель ищем в примонтированном каталоге artifacts/model.
+      DITMOS_ARTIFACT_DIR: /app/artifacts/model
+      # Лимиты под полный T+1 (63 МБ / 434 863 строки); можно уменьшить.
+      DITMOS_MAX_UPLOAD_BYTES: "70000000"
+      DITMOS_MAX_ROWS: "500000"
+      DITMOS_MAX_CONCURRENCY: "4"
+      WEB_CONCURRENCY: "1"
+    volumes:
+      # Артефакт модели и данные не попадают в образ — монтируем с хоста read-only.
+      - ./artifacts:/app/artifacts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped

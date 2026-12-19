@@ -54,7 +54,7 @@ uv run --frozen python scripts/eda.py \
   --train data/raw/train_binar.csv --test data/raw/test_binar.csv --output artifacts/eda.json
 ```
 
-FastAPI:
+FastAPI (локально):
 
 ```bash
 uv run --frozen uvicorn ditmos.api:app --host 127.0.0.1 --port 8000
@@ -71,6 +71,17 @@ curl -s -F "file=@artifacts/test_features_mini.csv" "http://127.0.0.1:8000/predi
 # Для полного T+1 (63 МБ, 434 863 строки) поднимите лимиты:
 # DITMOS_MAX_UPLOAD_BYTES=70000000 DITMOS_MAX_ROWS=500000 uv run --frozen uvicorn ditmos.api:app --port 8000
 ```
+
+FastAPI в Docker (одна команда):
+
+```bash
+docker compose up --build
+```
+
+- Образ multi-stage: builder ставит production-зависимости через `uv sync --frozen --no-dev`, runtime содержит только `.venv`, код и `libgomp1` для LightGBM; процесс запускается через `gunicorn` + `uvicorn-worker` (`gunicorn.conf.py`).
+- Артефакт модели не вшивается в образ: каталог `./artifacts` монтируется read-only в `/app/artifacts`; поэтому перед запуском обучения нужен локальный `artifacts/model` (команда `train` выше). Если модели нет — сервис стартует, `/health` отвечает 200 (`modelLoaded: false`), `/predict` возвращает 503.
+- В compose подняты лимиты под полный T+1 (`DITMOS_MAX_UPLOAD_BYTES=70 МБ`, `DITMOS_MAX_ROWS=500000`), один воркер (`WEB_CONCURRENCY=1`), healthcheck на `/health`.
+- Проверка: `curl -s http://127.0.0.1:8000/health`; `curl -s -F "file=@artifacts/test_features_mini.csv" http://127.0.0.1:8000/predict`; остановить — `docker compose down`. Если порт 8000 занят: `DITMOS_API_PORT=18000 docker compose up --build`.
 
 Настройки (переменные окружения `DITMOS_*`, `pydantic-settings`, frozen): `DITMOS_ARTIFACT_DIR` (по умолчанию `artifacts/model`), `DITMOS_MAX_UPLOAD_BYTES` (50 МБ), `DITMOS_MAX_ROWS` (100 000), `DITMOS_MAX_CONCURRENCY` (4).
 
