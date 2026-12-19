@@ -337,6 +337,7 @@ async def test_api_health_responsive_during_blocking_predict(tiny_artifact_dir):
         elapsed = time.perf_counter() - t0
         assert h.status_code == 200
         assert elapsed < 1.0
+        assert not task.done()
         release.set()
         resp = await task
         assert resp.status_code == 200
