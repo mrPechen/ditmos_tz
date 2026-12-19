@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ditmos.schema import DATA_COLS, FEATURE_SOURCE_COLS, ID_COL, LABEL_COL, TIME_COL
+from ditmos.schema import DATA_COLS, ID_COL, LABEL_COL, TIME_COL
 
 
 def make_row(**overrides) -> dict:
@@ -104,6 +104,44 @@ def make_mini_batch(
     return df
 
 
+def make_golden_train(n: int = 800, seed: int = 202) -> pd.DataFrame:
+    """Синтетический train с шумовой вероятностной меткой для регрессионного golden."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for i in range(n):
+        row = make_row(id=f"g{i:05d}", label=0)
+        t = 2000 + i
+        row[TIME_COL] = t
+        recent = rng.random() < 0.45
+        row["data7"] = (
+            t - int(rng.integers(0, 15))
+            if recent
+            else (0 if rng.random() < 0.5 else t - int(rng.integers(50, 400)))
+        )
+        for col in ["data1", "data2", "data4", "data8"]:
+            if rng.random() < 0.6:
+                row[col] = t - int(rng.integers(1, 300))
+        row["data18"] = t - int(rng.integers(50, 600))
+        row["flag1"] = str(rng.choice(["a", "b", "c"], p=[0.4, 0.3, 0.3]))
+        row["flag4"] = int(rng.random() < 0.8)
+        row["flag5"] = int(rng.random() < 0.7)
+        row["flag18"] = str(rng.choice(["0", "-22698", "-22848", "-23000"]))
+        row["flag19"] = str(rng.choice(["2", "3", "4", "5", "6"]))
+        row["add1"] = float(rng.choice([0.0, 0.0, 10.0, 100.0, 1000.0]))
+        row["add2"] = float(rng.normal(5000, 1200))
+        logit = (
+            -0.7
+            + 1.1 * recent
+            + 0.8 * (row["flag1"] == "a")
+            + 0.0005 * (row["add2"] - 5000)
+            + 0.5 * row["flag4"]
+            + rng.normal(0, 1.3)
+        )
+        row[LABEL_COL] = int(logit > 0.2)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 @pytest.fixture(scope="session")
 def synthetic_train_df() -> pd.DataFrame:
     return make_synthetic_train(300, seed=42, informative=True)
@@ -132,4 +170,30 @@ def tiny_artifact_dir(tiny_artifact, tmp_path_factory) -> Path:
 
     path = tmp_path_factory.mktemp("tiny_artifact")
     save_artifact(tiny_artifact, path)
+    return path
+
+
+@pytest.fixture(scope="session")
+def golden_artifact():
+    from ditmos.train import train_pipeline
+
+    return train_pipeline(
+        make_golden_train(800, seed=202),
+        alert_budget=0.05,
+        seed=17,
+        lgbm_params={
+            "n_estimators": 25,
+            "num_leaves": 15,
+            "min_child_samples": 10,
+            "learning_rate": 0.1,
+        },
+    )
+
+
+@pytest.fixture(scope="session")
+def golden_artifact_dir(golden_artifact, tmp_path_factory) -> Path:
+    from ditmos.artifact import save_artifact
+
+    path = tmp_path_factory.mktemp("golden_artifact")
+    save_artifact(golden_artifact, path)
     return path

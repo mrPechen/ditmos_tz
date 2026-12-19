@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
+from typing import Any
 
 import anyio
 import pandas as pd
-from fastapi import HTTPException, Request, UploadFile
+from fastapi import HTTPException, Request, Response, UploadFile
 
 from ditmos.exceptions import ModelNotLoadedError, PayloadTooLargeError
 from ditmos.schemas.prediction_schemas import (
@@ -19,6 +21,21 @@ from ditmos.schemas.prediction_schemas import (
 )
 from ditmos.services.prediction_service import PredictionService
 from ditmos.validation import ValidationReport
+
+
+@dataclass(frozen=True)
+class RejectedPayload:
+    """Результат синхронной обработки: отказ валидации с HTTP-кодом и отчётом."""
+
+    status_code: int
+    report: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class PreparedJson:
+    """Заранее сериализованный в worker JSON-ответ для отдачи без нагрузки на event loop."""
+
+    body: bytes
 
 
 class PredictionHandler:
@@ -34,41 +51,36 @@ class PredictionHandler:
         self._semaphore: anyio.Semaphore = semaphore
         self._max_rows: int = max_rows
 
-    async def predict_upload(self, upload: UploadFile, strict: bool) -> PredictResponse:
+    async def predict_upload(self, upload: UploadFile, strict: bool) -> Response:
         """
-        Прочитать загруженный файл и вернуть ответ предсказаний.
+        Прочитать загруженный файл и вернуть уже сериализованный JSON-ответ.
 
         :param upload: загруженный multipart-файл CSV
         :param strict: отклонять ли вход при drift-порогах
-        :return: Pydantic-ответ PredictResponse
+        :return: готовый FastAPI Response с JSON
         :raises HTTPException: 400/413/422/503 в зависимости от ошибки
         """
         # === ШАГ 1: Чтение байтов уже ограничено ASGI-middleware ===
         payload = await upload.read()
         return await self.predict_payload(payload, strict=strict)
 
-    async def predict_payload(self, payload: bytes, strict: bool) -> PredictResponse:
+    async def predict_payload(self, payload: bytes, strict: bool) -> Response:
         """
-        Выполнить тяжёлый синхронный инференс вне event loop под семафором.
+        Выполнить тяжёлый путь (инференс, сборка и сериализация ответа) в worker-пуле.
 
         :param payload: байты CSV
         :param strict: строгий режим drift-валидации
-        :return: Pydantic-ответ PredictResponse
+        :return: готовый Response с JSON
         :raises HTTPException: 400/413/422/503 при ошибках входа или модели
         """
         if self.service.artifact is None:
             raise HTTPException(status_code=503, detail="model artifact is not loaded")
 
-        # === ШАГ 1: Тяжёлый путь в ограниченном пуле потоков ===
+        # === ШАГ 1: Весь синхронный путь, включая сериализацию ответа, в пуле потоков ===
         try:
             async with self._semaphore:
-                report, pred = await anyio.to_thread.run_sync(
-                    partial(
-                        self.service.predict_payload_sync,
-                        payload,
-                        strict=strict,
-                        max_rows=self._max_rows,
-                    )
+                outcome = await anyio.to_thread.run_sync(
+                    partial(self._process_payload_sync, payload, strict=strict)
                 )
         except ModelNotLoadedError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -76,13 +88,36 @@ class PredictionHandler:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
 
         # === ШАГ 2: Отказ валидации мапим в 400/422 ===
-        if pred is None or report.verdict == "rejected":
-            if any(e.get("code") == "read_error" for e in report.errors):
-                raise HTTPException(status_code=400, detail=report.to_dict())
-            raise HTTPException(status_code=422, detail=report.to_dict())
+        if isinstance(outcome, RejectedPayload):
+            raise HTTPException(status_code=outcome.status_code, detail=outcome.report)
 
-        # === ШАГ 3: Сборка Pydantic-ответа ===
-        return self._build_predict_response(report, pred)
+        # === ШАГ 3: Отдаём заранее подготовленные байты без тяжёлой работы на loop ===
+        return Response(
+            content=outcome.body,
+            media_type="application/json",
+            status_code=200,
+        )
+
+    def _process_payload_sync(
+        self, payload: bytes, strict: bool
+    ) -> PreparedJson | RejectedPayload:
+        """Синхронно выполнить инференс и подготовить/сериализовать HTTP-ответ в worker."""
+        report, pred = self.service.predict_payload_sync(
+            payload,
+            strict=strict,
+            max_rows=self._max_rows,
+        )
+        if pred is None or report.verdict == "rejected":
+            status_code = (
+                400
+                if any(e.get("code") == "read_error" for e in report.errors)
+                else 422
+            )
+            return RejectedPayload(status_code=status_code, report=report.to_dict())
+        response = self._build_predict_response(report, pred)
+        return PreparedJson(
+            body=response.model_dump_json(by_alias=True).encode("utf-8")
+        )
 
     async def model_info(self) -> ModelInfoResponse:
         """

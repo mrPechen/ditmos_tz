@@ -1,10 +1,8 @@
 import json
 
-import numpy as np
 import pandas as pd
-import pytest
 
-from ditmos.schema import DATA_COLS, FEATURE_SOURCE_COLS, REQUIRED_SNAPSHOT_COLUMNS
+from ditmos.schema import DATA_COLS, REQUIRED_SNAPSHOT_COLUMNS
 from ditmos.utils import hash_id
 from ditmos.validation import (
     DEFAULT_THRESHOLDS,

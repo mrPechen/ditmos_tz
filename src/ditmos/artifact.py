@@ -14,7 +14,7 @@ import pandas as pd
 
 from ditmos.features import canonical_category
 from ditmos.policy import validate_policy_dict
-from ditmos.schema import ADD_COLS, CAT_MISSING, DATA_COLS, FLAG_COLS
+from ditmos.schema import ADD_COLS, DATA_COLS, FLAG_COLS
 from ditmos.utils import hash_id, to_jsonable
 
 
@@ -51,8 +51,11 @@ def compute_reference_stats(df: pd.DataFrame) -> dict[str, Any]:
             q1 = float(np.percentile(arr, 25))
             q3 = float(np.percentile(arr, 75))
             iqr = q3 - q1
+            min_val = float(np.min(arr))
+            max_val = float(np.max(arr))
         else:
             median = q1 = q3 = iqr = 0.0
+            min_val = max_val = None
         nonzero_share = (
             float(((raw != 0) & raw.notna() & np.isfinite(raw)).mean()) if n else 0.0
         )
@@ -62,6 +65,8 @@ def compute_reference_stats(df: pd.DataFrame) -> dict[str, Any]:
             "q1": q1,
             "q3": q3,
             "iqr": iqr,
+            "min": min_val,
+            "max": max_val,
             "nonzero_share": nonzero_share,
             "missing_ratio": missing_ratio,
         }

@@ -10,17 +10,13 @@ import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 
 from ditmos.schema import (
-    ADD_COLS,
     CAT_MISSING,
     CAT_RARE,
     CAT_UNKNOWN,
-    DATA_COLS,
     FEATURE_SOURCE_COLS,
     FLAG_COLS,
     TIME_COL,
 )
-
-FLAG_COLS = FLAG_COLS  # re-export for callers/tests
 
 
 def source_feature_columns() -> list[str]:

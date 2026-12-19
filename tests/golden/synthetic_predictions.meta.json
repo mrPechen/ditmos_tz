@@ -1,28 +1,28 @@
 {
   "kind": "regression_golden",
   "origin": "generated after normative tests passed from reviewed implementation",
-  "generator": "make_mini_batch",
-  "n": 100,
-  "seed": 777,
-  "train_fixture": "make_synthetic_train(n=300, seed=42, informative=True)",
-  "model_seed": 7,
+  "batch_file": "synthetic_batch.csv",
+  "batch_selection": "representative candidate rows with separated top-5 boundary (K=5 for n=100, B=0.05)",
+  "candidate_generator": "make_golden_candidates(n=400, seed=999, features only)",
+  "train_fixture": "make_golden_train(n=800, seed=202)",
+  "model_seed": 17,
   "alert_budget": "0.05",
   "schema_version": "1.0",
   "lgbm_params": {
-    "n_estimators": 12,
-    "num_leaves": 7,
-    "min_child_samples": 5
+    "n_estimators": 25,
+    "num_leaves": 15,
+    "min_child_samples": 10,
+    "learning_rate": 0.1
   },
   "min_category_frequency": 0.005,
-  "library_versions": {
-    "pandas": "2.3.3",
-    "numpy": "2.5.5",
-    "scikit-learn": "1.10.0",
-    "lightgbm": "4.7.0",
-    "joblib": "1.6.0"
-  },
   "tolerance": {
     "score_abs_tol": 1e-06,
     "rel_tol": 0
+  },
+  "non_degenerate": {
+    "unique_scores": 16,
+    "intermediate_scores": 99,
+    "alerts": 5,
+    "boundary_gap": 0.07538897766371289
   }
 }

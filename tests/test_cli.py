@@ -216,3 +216,55 @@ def test_predict_cli_requires_existing_artifact(tmp_path):
     )
     assert res.returncode != 0
     assert not out.exists()
+
+
+def test_predict_cli_without_report_prints_full_json_to_stderr(
+    tiny_artifact_dir, tmp_path
+):
+    inp = tmp_path / "b.csv"
+    out = tmp_path / "o.csv"
+    _write_df(make_mini_batch(6, seed=9), inp)
+    res = _run_cli(
+        "predict",
+        "--model-dir",
+        str(tiny_artifact_dir),
+        "--input",
+        str(inp),
+        "--output",
+        str(out),
+    )
+    assert res.returncode == 0, res.stderr
+    payload = json.loads(res.stderr)
+    assert payload["verdict"] in {"accepted", "accepted_with_warnings"}
+    assert "metrics" in payload and "warnings" in payload and "errors" in payload
+
+
+def test_predict_cli_missing_input_returns_1_and_long_header_returns_2(
+    tiny_artifact_dir, tmp_path
+):
+    out = tmp_path / "o.csv"
+    res = _run_cli(
+        "predict",
+        "--model-dir",
+        str(tiny_artifact_dir),
+        "--input",
+        str(tmp_path / "missing.csv"),
+        "--output",
+        str(out),
+    )
+    assert res.returncode == 1
+    assert not out.exists()
+
+    bad = tmp_path / "long_header.csv"
+    bad.write_text("a" * 131073 + "\n1\n", encoding="utf-8")
+    res2 = _run_cli(
+        "predict",
+        "--model-dir",
+        str(tiny_artifact_dir),
+        "--input",
+        str(bad),
+        "--output",
+        str(out),
+    )
+    assert res2.returncode == 2
+    assert not out.exists()

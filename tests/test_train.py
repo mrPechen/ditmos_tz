@@ -15,7 +15,7 @@ from ditmos.artifact import (
 )
 from ditmos.features import FeatureTransformer
 from ditmos.policy import PolicyError
-from ditmos.schema import CAT_MISSING, DATA_COLS, FEATURE_SOURCE_COLS, LABEL_COL
+from ditmos.schema import CAT_MISSING, DATA_COLS, FEATURE_SOURCE_COLS
 from ditmos.train import compute_metrics, temporal_split
 from ditmos.utils import hash_id
 

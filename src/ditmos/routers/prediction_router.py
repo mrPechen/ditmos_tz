@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 
 from ditmos.handlers.prediction_handler import get_prediction_handler
 from ditmos.handlers import PredictionHandler
@@ -38,6 +38,6 @@ async def predict(
     handler: HandlerDep,
     file: UploadFile = File(...),
     strict: bool = False,
-) -> PredictResponse:
+) -> Response:
     """Принять CSV T+1 и вернуть предсказания с отчётом валидации."""
     return await handler.predict_upload(upload=file, strict=strict)

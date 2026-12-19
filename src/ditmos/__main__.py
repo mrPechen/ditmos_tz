@@ -116,15 +116,20 @@ def _cmd_predict(args: argparse.Namespace) -> int:
     report, pred = predict_source(args.input, artifact, strict=args.strict)
     if args.report:
         write_report_json(report, args.report)
+    else:
+        # Контракт CLI: без --report полный машиночитаемый отчёт печатается в stderr.
+        print(
+            json.dumps(report.to_dict(), ensure_ascii=False, allow_nan=False),
+            file=sys.stderr,
+        )
     if pred is None or report.verdict == "rejected":
-        if not args.report:
-            print(json.dumps(report.to_dict(), ensure_ascii=False), file=sys.stderr)
-        else:
-            print("validation rejected; see report", file=sys.stderr)
-        return 2
+        is_not_found = any(
+            e.get("code") == "read_error"
+            and "file not found" in str(e.get("message", ""))
+            for e in report.errors
+        )
+        return 1 if is_not_found else 2
     atomic_write_csv(pred, args.output)
-    if not args.report and report.warnings:
-        print(f"accepted with {len(report.warnings)} warning(s)", file=sys.stderr)
     return 0
 
 

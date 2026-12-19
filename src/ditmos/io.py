@@ -10,6 +10,8 @@ from typing import Any
 
 import pandas as pd
 
+from ditmos.schema import FLAG_COLS, ID_COL
+
 
 class RowsLimitExceeded(ValueError):
     """Raised when CSV row count exceeds configured limit."""
@@ -82,6 +84,10 @@ def read_snapshot_csv(
                 raw_header = next(reader)
             except StopIteration:
                 return CsvReadResult(df=None, read_error="empty file")
+            except (csv.Error, UnicodeDecodeError, OSError) as exc:
+                return CsvReadResult(
+                    df=None, read_error=f"cannot read CSV header: {exc}"
+                )
             opened_file.seek(0)
             data_stream: Any = opened_file
         else:
@@ -97,6 +103,10 @@ def read_snapshot_csv(
                 raw_header = next(reader)
             except StopIteration:
                 return CsvReadResult(df=None, read_error="empty file")
+            except csv.Error as exc:
+                return CsvReadResult(
+                    df=None, read_error=f"cannot read CSV header: {exc}"
+                )
             header_text_buffer.seek(0)
             data_stream = header_text_buffer
 
@@ -117,12 +127,19 @@ def read_snapshot_csv(
             )
 
         usecols = [h for h in headers if not (h == "label" and not include_label)]
-        dtype = {"id": str} if "id" in usecols else None
+        # Фиксируем строковые типы для id и категориальных флагов: иначе pandas
+        # выводит тип по содержимому батча и score зависит от состава батча.
+        dtype: dict[str, Any] = {}
+        for col in usecols:
+            if col == ID_COL or col in FLAG_COLS:
+                dtype[col] = str
         try:
             df = pd.read_csv(
                 data_stream,
                 usecols=usecols,
-                dtype=dtype,
+                dtype=dtype or None,
+                keep_default_na=False,
+                na_filter=False,
                 nrows=(max_rows + 1) if max_rows is not None else None,
             )
         except pd.errors.EmptyDataError:

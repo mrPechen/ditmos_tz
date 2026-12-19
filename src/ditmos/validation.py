@@ -343,8 +343,21 @@ def validate_snapshot(
         known = set(reference_stats.get("known_id_hashes") or [])
         hashes = id_str.map(hash_id)
         new_mask = ~hashes.isin(known)
-        metrics["new_ids_count"] = int(new_mask.sum())
-        metrics["new_ids_ratio"] = float(new_mask.mean()) if n else 0.0
+        new_count = int(new_mask.sum())
+        new_ratio = float(new_mask.mean()) if n else 0.0
+        metrics["new_ids_count"] = new_count
+        metrics["new_ids_ratio"] = new_ratio
+        if new_count > 0:
+            warnings.append(
+                _issue(
+                    "new_ids",
+                    "new device ids absent from training snapshot",
+                    column=ID_COL,
+                    rows=_row_indices(new_mask),
+                    count=new_count,
+                    ratio=new_ratio,
+                )
+            )
 
     # Category drift
     ref_cat = (reference_stats or {}).get("category_frequencies", {})
@@ -354,6 +367,18 @@ def validate_snapshot(
         values = clean[flag]
         nonmissing = values != CAT_MISSING
         flag_metrics: dict[str, Any] = {}
+        missing_cat_mask = values == CAT_MISSING
+        if missing_cat_mask.any():
+            warnings.append(
+                _issue(
+                    "missing_category",
+                    f"missing categorical values in '{flag}'",
+                    column=flag,
+                    rows=_row_indices(missing_cat_mask),
+                    count=int(missing_cat_mask.sum()),
+                    ratio=float(missing_cat_mask.mean()) if n else 0.0,
+                )
+            )
         if flag in fit_cats:
             fit_set = set(str(x) for x in fit_cats.get(flag, []))
             unknown_mask = nonmissing & ~values.isin(fit_set)
@@ -447,6 +472,31 @@ def validate_snapshot(
                 th["missing_ratio_increase"],
                 ref_missing_ratio,
             )
+        ref_min = ref.get("min")
+        ref_max = ref.get("max")
+        if (
+            col in ADD_COLS
+            and ref_min is not None
+            and ref_max is not None
+            and cur.notna().any()
+        ):
+            out_mask = cur.notna() & ((cur < float(ref_min)) | (cur > float(ref_max)))
+            oob_count = int(out_mask.sum())
+            if oob_count > 0:
+                warnings.append(
+                    _issue(
+                        "out_of_range_add",
+                        f"values outside training range in '{col}'",
+                        column=col,
+                        rows=_row_indices(out_mask),
+                        count=oob_count,
+                        ratio=float(oob_count / n) if n else 0.0,
+                        min=float(ref_min),
+                        max=float(ref_max),
+                    )
+                )
+            col_metrics["out_of_range_count"] = oob_count
+            col_metrics["out_of_range_ratio"] = float(oob_count / n) if n else 0.0
         if cur.notna().any():
             cur_med = float(np.nanmedian(cur.to_numpy(dtype=float)))
             ref_med = float(ref.get("median", 0.0))

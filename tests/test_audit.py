@@ -1,5 +1,3 @@
-import inspect
-import json
 from pathlib import Path
 
 import pandas as pd
@@ -8,8 +6,7 @@ import pytest
 import ditmos.io as io_module
 from conftest import make_mini_batch
 from ditmos.artifact import load_artifact, save_artifact
-from ditmos.features import FeatureTransformer
-from ditmos.predict import predict_frame, predict_source
+from ditmos.predict import predict_source
 from ditmos.schema import LABEL_COL
 
 

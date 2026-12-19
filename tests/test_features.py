@@ -3,7 +3,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from ditmos.features import FeatureTransformer, FLAG_COLS, source_feature_columns
 from ditmos.schema import DATA_COLS, FEATURE_SOURCE_COLS
@@ -210,7 +209,6 @@ def test_numeric_features_match_independent_scalar_reference():
 
 
 def test_metamorphic_timestamp_shift_preserves_recency():
-    rng = np.random.default_rng(7)
     base = _empty_row()
     base["data16"] = 100
     base["data7"] = 65

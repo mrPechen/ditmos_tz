@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,23 @@ from ditmos.artifact import load_artifact
 from ditmos.policy import compute_k
 from ditmos.predict import predict_source
 from ditmos.utils import to_jsonable
+
+
+def _read_input_ids(input_path: str | Path) -> list[str]:
+    """Независимо прочитать только колонку id входного CSV, сохраняя порядок строк."""
+    with open(input_path, "r", encoding="utf-8-sig", newline="") as fh:
+        reader = csv.reader(fh)
+        header = next(reader)
+        if "id" not in header:
+            raise ValueError("input CSV has no id column")
+        id_idx = header.index("id")
+        ids: list[str] = []
+        for row in reader:
+            if not row:
+                continue
+            value = row[id_idx] if id_idx < len(row) else ""
+            ids.append(value.strip())
+        return ids
 
 
 def verify_unlabeled(
@@ -51,17 +69,34 @@ def verify_unlabeled(
         np.isfinite(scores).all() and np.all((scores >= 0.0) & (scores <= 1.0))
     )
     ids = pred["id"].astype(str).tolist()
+    input_ids = _read_input_ids(input_path)
     ranked = sorted(range(n), key=lambda i: (-float(scores[i]), ids[i]))
     expected_ids = {ids[i] for i in ranked[:expected_k]} if expected_k > 0 else set()
     actual_ids = set(pred.loc[pred["alert"] == 1, "id"].astype(str).tolist())
+    report_dict = report.to_dict()
+    required_metrics = {
+        "rows",
+        "anomaly_row_ratio",
+        "new_ids_count",
+        "new_ids_ratio",
+        "numeric",
+        "thresholds",
+    }
+    drift_report_fields_present = bool(
+        required_metrics.issubset(set(report_dict.get("metrics", {}).keys()))
+        and isinstance(report_dict.get("triggered_conditions"), list)
+        and isinstance(report_dict.get("warnings"), list)
+    )
     checks = {
         "row_count_matches_report": int(report.metrics.get("rows", -1)) == n,
+        "id_order_matches_input": input_ids == ids,
         "columns_exact": list(pred.columns) == ["id", "score", "alert"],
         "ids_unique": bool(pred["id"].is_unique),
         "scores_finite_in_range": finite_and_range,
         "alert_count_exact": int(pred["alert"].sum()) == expected_k,
         "top_k_membership": actual_ids == expected_ids,
         "output_has_no_label": "label" not in pred.columns,
+        "drift_report_fields_present": drift_report_fields_present,
         "verdict_not_rejected": report.verdict != "rejected",
     }
     return to_jsonable(

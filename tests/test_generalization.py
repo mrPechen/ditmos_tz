@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 
 from conftest import make_synthetic_train
 from ditmos.schema import LABEL_COL

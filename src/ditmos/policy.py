@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from decimal import Decimal, InvalidOperation, ROUND_FLOOR
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from typing import Any, Iterable, Sequence
 
 
@@ -29,13 +30,14 @@ def validate_budget(budget: Any) -> Decimal:
 
 
 def compute_k(budget: Any, n_rows: int) -> int:
-    """Return K = floor(B * N) using decimal arithmetic."""
+    """Return K = floor(B * N) using exact rational arithmetic."""
     dec = validate_budget(budget)
     if n_rows < 0:
         raise PolicyError("n_rows must be non-negative")
     if n_rows == 0:
         return 0
-    return int((dec * Decimal(n_rows)).to_integral_value(rounding=ROUND_FLOOR))
+    frac = Fraction(dec)
+    return (frac.numerator * int(n_rows)) // frac.denominator
 
 
 def _validated_scores(scores: Iterable[Any], ids: Sequence[str]) -> list[float]:

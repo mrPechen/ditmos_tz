@@ -1,11 +1,9 @@
 import asyncio
-import json
 import subprocess
 import sys
 import threading
 import time
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import httpx
 import pandas as pd
@@ -241,6 +239,49 @@ async def test_api_413_size_limit_without_content_length_and_handler_not_called(
     status = next(m["status"] for m in messages if m["type"] == "http.response.start")
     assert status == 413
     assert calls["n"] == 0
+
+
+@pytest.mark.asyncio
+async def test_api_long_csv_header_returns_400(tiny_artifact_dir):
+    app = _make_app(tiny_artifact_dir)
+    long_header = ("a" * 131073 + "\n1\n").encode()
+    async with _client(app) as client:
+        r = await client.post("/predict", files=_multipart(long_header))
+        assert r.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_api_health_responsive_during_response_building(
+    tiny_artifact_dir, monkeypatch
+):
+    from ditmos.handlers.prediction_handler import PredictionHandler
+
+    orig_build = PredictionHandler._build_predict_response
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_build(self, report, pred):
+        started.set()
+        release.wait(timeout=10)
+        return orig_build(self, report, pred)
+
+    monkeypatch.setattr(PredictionHandler, "_build_predict_response", slow_build)
+    app = _make_app(tiny_artifact_dir)
+    batch = make_mini_batch(6, seed=61)
+    async with _client(app) as client:
+        task = asyncio.create_task(
+            client.post("/predict", files=_multipart(_csv_bytes(batch)))
+        )
+        assert await asyncio.to_thread(started.wait, 5)
+        t0 = time.perf_counter()
+        h = await asyncio.wait_for(client.get("/health"), timeout=1.0)
+        elapsed = time.perf_counter() - t0
+        assert h.status_code == 200
+        assert elapsed < 1.0
+        release.set()
+        resp = await task
+        assert resp.status_code == 200
+        assert "predictions" in resp.json()
 
 
 @pytest.mark.asyncio
