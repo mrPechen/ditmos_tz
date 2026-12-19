@@ -40,6 +40,6 @@ ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
 ENV DITMOS_ARTIFACT_DIR="/app/artifacts/model"
 
-EXPOSE 8000
+EXPOSE 8123
 
 CMD ["gunicorn", "ditmos.api:app", "-c", "gunicorn.conf.py"]

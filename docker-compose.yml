@@ -4,7 +4,7 @@ services:
     image: ditmos-api:latest
     container_name: ditmos-api
     ports:
-      - "${DITMOS_API_PORT:-8000}:8000"
+      - "${DITMOS_API_PORT:-8123}:8123"
     environment:
       # Модель ищем в примонтированном каталоге artifacts/model.
       DITMOS_ARTIFACT_DIR: /app/artifacts/model
@@ -17,7 +17,7 @@ services:
       # Артефакт модели и данные не попадают в образ — монтируем с хоста read-only.
       - ./artifacts:/app/artifacts:ro
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8123/health')\""]
       interval: 10s
       timeout: 3s
       retries: 5
