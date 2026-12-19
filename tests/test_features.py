@@ -95,7 +95,7 @@ def test_transform_is_deterministic_and_ignores_id_label_and_extra_columns():
     pd.testing.assert_frame_equal(a, c)
 
 
-def test_unknown_category_and_negative_flag18_are_handled():
+def test_unknown_category_and_negative_flag18_numeric_are_handled():
     train_df = _train_frame(
         [
             _row(data16=100, flag1="a", flag18=-22698),
@@ -113,10 +113,11 @@ def test_unknown_category_and_negative_flag18_are_handled():
         )
     )
     assert out.loc[0, "flag1=<UNKNOWN>"] == 1
-    assert out.loc[0, "flag18=<UNKNOWN>"] == 1
+    assert out.loc[0, "flag18_value"] == -99999
     assert out.loc[1, "flag1=a"] == 1
-    assert out.loc[1, "flag18=-22698"] == 1
+    assert out.loc[1, "flag18_value"] == -22698
     assert out.loc[1, "flag1=<UNKNOWN>"] == 0
+    assert not any(c.startswith("flag18=") for c in out.columns)
 
 
 def _scalar_reference(rows: list[dict]) -> pd.DataFrame:
@@ -124,12 +125,11 @@ def _scalar_reference(rows: list[dict]) -> pd.DataFrame:
     records = []
     for row in rows:
         data16 = float(row["data16"])
-        recs: dict = {"data16": data16}
+        recs: dict = {}
         valid_count = future_count = negative_count = 0
         recencies = []
-        for i in range(1, 19):
-            if i == 16:
-                continue
+        valid_raws = []
+        for i in range(1, 16):
             c = f"data{i}"
             val = row[c]
             is_missing = val is None or (isinstance(val, float) and math.isnan(val))
@@ -147,6 +147,7 @@ def _scalar_reference(rows: list[dict]) -> pd.DataFrame:
             if valid:
                 valid_count += 1
                 recencies.append(rec)
+                valid_raws.append(raw)
             future_count += int(future)
             negative_count += int(negative)
         recs["event_count_valid"] = float(valid_count)
@@ -157,6 +158,18 @@ def _scalar_reference(rows: list[dict]) -> pd.DataFrame:
         recs["recency_mean"] = (
             sum(recencies) / len(recencies) if recencies else float("nan")
         )
+        recs["last_event_recency"] = (
+            data16 - max(valid_raws) if valid_raws else float("nan")
+        )
+        val18 = row["data18"]
+        missing18 = val18 is None or (isinstance(val18, float) and math.isnan(val18))
+        raw18 = 0.0 if missing18 else float(val18)
+        valid18 = raw18 > 0 and raw18 <= data16
+        recs["data18_valid"] = 1.0 if valid18 else 0.0
+        recs["data18_future"] = 1.0 if (not missing18 and raw18 > data16) else 0.0
+        recs["data18_negative"] = 1.0 if (not missing18 and raw18 < 0) else 0.0
+        recs["device_age"] = (data16 - raw18) if valid18 else float("nan")
+        recs["flag18_value"] = float(row["flag18"])
         add1 = row["add1"]
         add1_missing = add1 is None or (isinstance(add1, float) and math.isnan(add1))
         if add1_missing:
@@ -168,12 +181,6 @@ def _scalar_reference(rows: list[dict]) -> pd.DataFrame:
             recs["add1_log"] = math.log1p(add1) if add1 >= 0 else float("nan")
             recs["add1_is_zero"] = 1.0 if add1 == 0 else 0.0
             recs["add1_missing"] = 0.0
-        add2 = row["add2"]
-        recs["add2_missing"] = (
-            1.0
-            if (add2 is None or (isinstance(add2, float) and math.isnan(add2)))
-            else 0.0
-        )
         records.append(recs)
     return pd.DataFrame(records)
 
@@ -185,11 +192,12 @@ def test_numeric_features_match_independent_scalar_reference():
         data16 = int(rng.integers(50, 200))
         row = _empty_row()
         row["data16"] = data16
-        for i in [1, 2, 4, 7, 8, 17, 18]:
+        for i in [1, 2, 4, 7, 8, 12, 15]:
             v = int(rng.integers(0, 250))
             if rng.random() < 0.15:
                 v = -v
             row[f"data{i}"] = v
+        row["data18"] = int(rng.integers(0, 250))
         row["add1"] = float(rng.choice([0, 0.5, 3, 100]))
         row["add2"] = float(rng.normal(5000, 1000))
         rows.append(row)
@@ -223,10 +231,14 @@ def test_metamorphic_timestamp_shift_preserves_recency():
     tr = FeatureTransformer().fit(df)
     out = tr.transform(df)
     for c in DATA_COLS:
-        if c == "data16":
+        if c == "data16" or c in {"data17"}:
             continue
-        v0 = out.loc[0, f"{c}_recency"]
-        v1 = out.loc[1, f"{c}_recency"]
+        if c == "data18":
+            v0 = out.loc[0, "device_age"]
+            v1 = out.loc[1, "device_age"]
+        else:
+            v0 = out.loc[0, f"{c}_recency"]
+            v1 = out.loc[1, f"{c}_recency"]
         if pd.isna(v0):
             assert pd.isna(v1), c
         else:
@@ -260,11 +272,13 @@ def test_changing_future_event_magnitude_does_not_affect_recency_and_aggregates(
 
 
 def test_fully_empty_optional_numeric_column_does_not_crash():
-    df = _train_frame([_row(data16=100, add2=np.nan), _row(data16=101, add2=np.nan)])
+    df = _train_frame([_row(data16=100, add1=np.nan), _row(data16=101, add1=np.nan)])
     tr = FeatureTransformer().fit(df)
     out = tr.transform(df)
-    assert "add2" in out.columns
-    assert out["add2_missing"].tolist() == [1.0, 1.0]
+    assert (
+        "add2" not in out.columns
+    )  # add2 — производная data16/flag19, не модельный признак
+    assert out["add1_missing"].tolist() == [1.0, 1.0]
 
 
 def test_source_feature_columns_constant_excludes_label():

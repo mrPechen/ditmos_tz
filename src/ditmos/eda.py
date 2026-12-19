@@ -43,6 +43,40 @@ def _basic_numeric_stats(series: pd.Series) -> dict[str, Any]:
     }
 
 
+def _algebra_checks(df: pd.DataFrame) -> dict[str, Any]:
+    """Проверить функциональные зависимости между колонками (только признаки)."""
+    data16 = _numeric_series(df, TIME_COL)
+    event_cols = [f"data{i}" for i in range(1, 16)]
+    event_nums = pd.concat([_numeric_series(df, c) for c in event_cols], axis=1)
+    max_ev = event_nums.max(axis=1)
+    d17 = _numeric_series(df, "data17")
+    add2 = _numeric_series(df, "add2")
+    flag19 = _numeric_series(df, "flag19")
+    flag18 = _numeric_series(df, "flag18")
+    data12 = _numeric_series(df, "data12")
+    data9 = _numeric_series(df, "data9")
+
+    eq_data17_train_formula = (d17 - (data16 - max_ev)).abs() < 1e-9
+    sum17 = d17 + max_ev
+    top_share = float(sum17.value_counts(normalize=True).iloc[0]) if len(sum17) else 0.0
+    return {
+        "data17_eq_data16_minus_max_event_share": (
+            float(eq_data17_train_formula.mean()) if len(df) else 0.0
+        ),
+        "data17_plus_max_event_unique": int(sum17.nunique()),
+        "data17_plus_max_event_top_share": top_share,
+        "data17_plus_max_event_top_value": (
+            float(sum17.value_counts().index[0]) if len(sum17) else None
+        ),
+        "add2_times_flag19_eq_data16_share": (
+            float(((add2 * flag19 - data16).abs() < 1e-6).mean()) if len(df) else 0.0
+        ),
+        "flag18_eq_data12_minus_data9_share": (
+            float((flag18 - (data12 - data9)).abs().lt(1e-9).mean()) if len(df) else 0.0
+        ),
+    }
+
+
 def _dataset_stats(df: pd.DataFrame, include_label: bool) -> dict[str, Any]:
     """Собрать статистики одного среза; для T+1 label сюда не попадает никогда."""
     n = len(df)
@@ -56,6 +90,7 @@ def _dataset_stats(df: pd.DataFrame, include_label: bool) -> dict[str, Any]:
         "flag_cardinality": {},
         "flag_top_values": {},
         "add": {},
+        "algebra_checks": _algebra_checks(df),
     }
     if include_label and LABEL_COL in df.columns:
         stats["label_rate"] = float(

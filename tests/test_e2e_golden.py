@@ -51,7 +51,7 @@ def test_synthetic_golden_meta_present_and_non_degenerate():
     assert meta["train_fixture"] == "make_golden_train(n=800, seed=202)"
     assert meta["model_seed"] == 17
     assert meta["alert_budget"] == "0.05"
-    assert meta["schema_version"] == "1.0"
+    assert meta["schema_version"] == "1.1"
     nd = meta["non_degenerate"]
     assert nd["unique_scores"] >= 5
     assert nd["intermediate_scores"] >= 20

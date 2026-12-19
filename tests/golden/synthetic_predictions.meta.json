@@ -7,7 +7,7 @@
   "train_fixture": "make_golden_train(n=800, seed=202)",
   "model_seed": 17,
   "alert_budget": "0.05",
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "lgbm_params": {
     "n_estimators": 25,
     "num_leaves": 15,
@@ -20,9 +20,9 @@
     "rel_tol": 0
   },
   "non_degenerate": {
-    "unique_scores": 16,
-    "intermediate_scores": 99,
+    "unique_scores": 12,
+    "intermediate_scores": 100,
     "alerts": 5,
-    "boundary_gap": 0.07538897766371289
+    "boundary_gap": 0.006588098326025804
   }
 }

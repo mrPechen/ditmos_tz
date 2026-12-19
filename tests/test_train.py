@@ -142,7 +142,7 @@ def _dummy_artifact(tmp_path: Path, policy=None) -> ModelArtifact:
         preprocessor=tr,
         calibrator=None,
         schema={
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "required_columns": ["id"] + list(FEATURE_SOURCE_COLS),
             "source_columns": list(FEATURE_SOURCE_COLS),
             "feature_columns": list(tr.feature_columns_),
@@ -152,7 +152,7 @@ def _dummy_artifact(tmp_path: Path, policy=None) -> ModelArtifact:
         known_id_hashes=[hash_id("idA"), hash_id("idB")],
         policy=policy or {"type": "top_k_budget", "budget": "0.05", "version": 1},
         metrics={"note": "dummy"},
-        metadata={"seed": 42, "schema_version": "1.0", "thresholds": {}},
+        metadata={"seed": 42, "schema_version": "1.1", "thresholds": {}},
         thresholds={},
     )
 

@@ -362,7 +362,8 @@ def validate_snapshot(
     # Category drift
     ref_cat = (reference_stats or {}).get("category_frequencies", {})
     fit_cats = fit_categories or {}
-    only_flags = [c for c in required if c.startswith("flag")]
+    # flag18 — числовая производная data12 - data9, поэтому категориальный drift к нему не применяем.
+    only_flags = [c for c in required if c.startswith("flag") and c != "flag18"]
     for flag in only_flags:
         values = clean[flag]
         nonmissing = values != CAT_MISSING

@@ -55,7 +55,7 @@ async def test_health_and_model_info(tiny_artifact_dir):
         info = await client.get("/model-info")
         assert info.status_code == 200
         body = info.json()
-        assert body["schemaVersion"] == "1.0"
+        assert body["schemaVersion"] == "1.1"
         assert "data16" in body["requiredColumns"]
         assert "label" not in body["requiredColumns"]
         assert body["policy"]["type"] == "top_k_budget"

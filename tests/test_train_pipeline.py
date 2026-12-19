@@ -25,7 +25,7 @@ def _scores_from_artifact(artifact, df):
 def test_train_pipeline_builds_self_contained_artifact():
     df = make_synthetic_train(300, seed=42)
     art = train_pipeline(df, alert_budget=0.05, seed=7, lgbm_params=SMALL_LGBM)
-    assert art.schema["schema_version"] == "1.0"
+    assert art.schema["schema_version"] == "1.1"
     assert "label" not in art.schema["required_columns"]
     assert "label" not in art.schema["source_columns"]
     assert "label" not in art.schema["feature_columns"]

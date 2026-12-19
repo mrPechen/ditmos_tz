@@ -18,6 +18,12 @@ from ditmos.schema import (
     TIME_COL,
 )
 
+# События data1..data15. data16 — текущее время среза, data17 — производная
+# (в train: data16 - max(data1..15), в T+1 формула меняется), data18 — время включения.
+EVENT_DATA_INDICES: list[int] = list(range(1, 16))
+# flag18 — числовая разность data12 - data9, а не категориальный флаг.
+CATEGORICAL_FLAG_COLS: list[str] = [c for c in FLAG_COLS if c != "flag18"]
+
 
 def source_feature_columns() -> list[str]:
     """Return fixed allowed source feature columns (never includes label/id)."""
@@ -63,12 +69,13 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
     # -------------------------- fitting --------------------------
     def fit(self, X: pd.DataFrame, y: Any = None) -> "FeatureTransformer":
         df = self._check_frame(X)
-        data16 = self._data16(df)
+        self._data16(df)
 
         self.categories_: dict[str, list[str]] = {}
         self.rare_categories_: dict[str, list[str]] = {}
         n = len(df)
-        for col in FLAG_COLS:
+        # Обучаем категории только для настоящих категориальных флагов.
+        for col in CATEGORICAL_FLAG_COLS:
             canon = [canonical_category(v) for v in df[col].tolist()]
             counts: dict[str, int] = {}
             for val in canon:
@@ -87,8 +94,6 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
             self.rare_categories_[col] = rare
 
         self.feature_columns_ = self._build_feature_columns()
-        self._data16(df)  # sanity check on data16
-        del data16
         return self
 
     def _check_frame(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -109,9 +114,7 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
     @staticmethod
     def _numeric_feature_columns() -> list[str]:
         cols: list[str] = []
-        for i in range(1, 19):
-            if i == 16:
-                continue
+        for i in EVENT_DATA_INDICES:
             c = f"data{i}"
             cols.extend(
                 [
@@ -130,19 +133,22 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
                 "recency_min",
                 "recency_max",
                 "recency_mean",
-                TIME_COL,
+                "last_event_recency",
+                "data18_valid",
+                "data18_future",
+                "data18_negative",
+                "device_age",
+                "flag18_value",
                 "add1_log",
                 "add1_is_zero",
                 "add1_missing",
-                "add2",
-                "add2_missing",
             ]
         )
         return cols
 
     def _build_feature_columns(self) -> list[str]:
         cols = self._numeric_feature_columns()
-        for flag in FLAG_COLS:
+        for flag in CATEGORICAL_FLAG_COLS:
             for cat in self.categories_[flag]:
                 cols.append(f"{flag}={_safe_name(cat)}")
             cols.append(f"{flag}={CAT_RARE}")
@@ -163,10 +169,10 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
         future_matrix = []
         negative_matrix = []
         recency_matrix = []
+        valid_raw_stack = []
 
-        for i in range(1, 19):
-            if i == 16:
-                continue
+        # === ШАГ 1: События data1..data15 в едином каноническом виде ===
+        for i in EVENT_DATA_INDICES:
             c = f"data{i}"
             raw = pd.to_numeric(df[c], errors="coerce").to_numpy(dtype=float)
             notna = ~np.isnan(raw)
@@ -184,36 +190,42 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
             future_matrix.append(future.astype(float))
             negative_matrix.append(negative.astype(float))
             recency_matrix.append(recency)
+            valid_raw_stack.append(np.where(valid, raw, -np.inf))
 
-        if valid_matrix:
-            v = np.vstack(valid_matrix)
-            out["event_count_valid"] = v.sum(axis=0)
-            out["event_count_future"] = np.vstack(future_matrix).sum(axis=0)
-            out["event_count_negative"] = np.vstack(negative_matrix).sum(axis=0)
-            rec_stack = np.vstack(recency_matrix)
-            counts = v.sum(axis=0)
-            any_valid = counts > 0
-            rec_for_sum = np.where(np.isnan(rec_stack), 0.0, rec_stack)
-            sums = rec_for_sum.sum(axis=0)
-            rmin = np.where(v > 0, rec_stack, np.inf).min(axis=0)
-            rmax = np.where(v > 0, rec_stack, -np.inf).max(axis=0)
-            rmean = np.where(any_valid, sums / np.maximum(counts, 1), np.nan)
-            out["recency_min"] = np.where(any_valid, rmin, np.nan)
-            out["recency_max"] = np.where(any_valid, rmax, np.nan)
-            out["recency_mean"] = rmean
-        else:
-            for k in [
-                "event_count_valid",
-                "event_count_future",
-                "event_count_negative",
-                "recency_min",
-                "recency_max",
-                "recency_mean",
-            ]:
-                out[k] = np.full(n, np.nan, dtype=float)
+        v = np.vstack(valid_matrix)
+        counts = v.sum(axis=0)
+        any_valid = counts > 0
+        out["event_count_valid"] = counts
+        out["event_count_future"] = np.vstack(future_matrix).sum(axis=0)
+        out["event_count_negative"] = np.vstack(negative_matrix).sum(axis=0)
+        rec_stack = np.vstack(recency_matrix)
+        rec_for_sum = np.where(np.isnan(rec_stack), 0.0, rec_stack)
+        sums = rec_for_sum.sum(axis=0)
+        rmin = np.where(v > 0, rec_stack, np.inf).min(axis=0)
+        rmax = np.where(v > 0, rec_stack, -np.inf).max(axis=0)
+        out["recency_min"] = np.where(any_valid, rmin, np.nan)
+        out["recency_max"] = np.where(any_valid, rmax, np.nan)
+        out["recency_mean"] = np.where(any_valid, sums / np.maximum(counts, 1), np.nan)
+        # Каноническая давность последнего события (вместо сломанного data17).
+        last_raw = np.vstack(valid_raw_stack).max(axis=0)
+        out["last_event_recency"] = np.where(any_valid, data16 - last_raw, np.nan)
 
-        out[TIME_COL] = data16
+        # === ШАГ 2: data18 — время включения, отдельная экспозиция (возраст) ===
+        raw18 = pd.to_numeric(df["data18"], errors="coerce").to_numpy(dtype=float)
+        notna18 = ~np.isnan(raw18)
+        valid18 = (raw18 > 0) & (raw18 <= data16) & notna18
+        future18 = (raw18 > data16) & notna18
+        negative18 = (raw18 < 0) & notna18
+        out["data18_valid"] = valid18.astype(float)
+        out["data18_future"] = future18.astype(float)
+        out["data18_negative"] = negative18.astype(float)
+        out["device_age"] = np.where(valid18, data16 - raw18, np.nan)
 
+        # === ШАГ 3: flag18 — числовая разность data12 - data9 (не категория) ===
+        f18 = pd.to_numeric(df["flag18"], errors="coerce").to_numpy(dtype=float)
+        out["flag18_value"] = f18
+
+        # === ШАГ 4: add1 ===
         add1 = pd.to_numeric(df["add1"], errors="coerce").to_numpy(dtype=float)
         add1_missing = np.isnan(add1)
         out["add1_log"] = np.where(
@@ -222,11 +234,8 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
         out["add1_is_zero"] = ((~add1_missing) & (add1 == 0)).astype(float)
         out["add1_missing"] = add1_missing.astype(float)
 
-        add2 = pd.to_numeric(df["add2"], errors="coerce").to_numpy(dtype=float)
-        out["add2"] = add2
-        out["add2_missing"] = np.isnan(add2).astype(float)
-
-        for flag in FLAG_COLS:
+        # === ШАГ 5: категориальные флаги (кроме производного flag18) ===
+        for flag in CATEGORICAL_FLAG_COLS:
             kept = set(self.categories_[flag])
             rare = set(self.rare_categories_[flag])
             values = [canonical_category(v) for v in df[flag].tolist()]
