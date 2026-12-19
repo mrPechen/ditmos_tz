@@ -35,6 +35,14 @@ uv run --frozen python scripts/verify_unlabeled.py \
 uv run --frozen python scripts/policy_curve.py \
   --train data/raw/train_binar.csv --artifact artifacts/model --output artifacts/policy_curve.json
 
+# train-only исследовательские гипотезы (без test label):
+# 1) current-status survival + синтетика prevalence vs incidence
+uv run --frozen python scripts/survival_hypothesis.py \
+  --train data/raw/train_binar.csv --output artifacts/survival_hypothesis.json
+# 2) rolling validation: age-balanced и структурные признаки
+uv run --frozen python scripts/model_experiments.py \
+  --train data/raw/train_binar.csv --output artifacts/model_experiments.json
+
 # тесты
 uv run --frozen pytest
 ```
@@ -88,6 +96,7 @@ curl -s -F "file=@artifacts/test_features_mini.csv" "http://127.0.0.1:8000/predi
 
 ## Проверка корректности
 
+- **Проверенные train-only гипотезы:** `scripts/survival_hypothesis.py` (синтетика: prevalence AUC 0,893 → на новых событиях 0,203; fitted survival ≈ oracle 0,968; реальный train: age-only isotonic AUC 0,737/Brier 0,189, Weibull k≈15,8, когорты после возрастной стандартизации не выравниваются) и `scripts/model_experiments.py` (rolling 3 фолда: age-balanced, structural M1/M2 — ни один не прошёл заранее зафиксированные критерии; baseline 1.1 оставлен). Детали — `ANALYSIS.md` §8.
 - **Нормативные golden**: `tests/golden/feature_cases.csv` + `feature_expected.csv`, `policy_cases.json` (вручную из спеки); нормативные тесты метрик/валидации/drift в `tests/`.
 - **Независимая reference-реализация** признаков (скалярные формулы только в тестах) на 50–100 строках; метаморфные инварианты (сдвиг timestamps+data16, будущее событие, порядок колонок, замена `id`).
 - **Регрессионный golden**: `tests/golden/synthetic_batch.csv` (синтетический вход без label), `synthetic_predictions.csv` + `.meta.json`; выборка представительная (промежуточные вероятности, отделённая граница K=5 с `boundary_gap > 1e-4`, а не вырожденные 0/1), сравнивается по `id` в строгом порядке (состав колонок → число строк → уникальность `id` → последовательность `id` → `score` с `abs_tol=1e-6` без округления → точный `alert` → независимая проверка Top-K) для CLI и API. Автоперезапись golden запрещена; отдельные тесты политики проверяют ties и граничные бюджеты.
@@ -126,7 +135,8 @@ curl -s -F "file=@artifacts/test_features_mini.csv" "http://127.0.0.1:8000/predi
   - `floor(B*N)` через Decimal мог округлить произведение на экстремальной точности — перевели на точную дробь из Decimal;
   - регрессионный golden был вырожден (много одинаковых 0/1 на границе K) — заменили на представительную синтетическую выборку с промежуточными вероятностями и отделённой границей K;
   - после повторного чтения ТЗ GPT нашёл пропущенные алгебраические зависимости: в train `data17 = data16 - max(data1..15)`, а в T+1 `data17 + max(data1..15) = 23265` (смена формулы — feature definition drift); `add2 * flag19 = data16`; `flag18 = data12 - data9`; `data18 <= data16`. Из-за этого модель использовала `data17_recency` как абсолютное время и `add2` как прокси `data16`. Переписали признаки (схема 1.1), обновили golden/тесты и переобучили артефакт;
-  - предыдущий вывод «бейзлайн лучше LightGBM на бюджете 5%» после исправления признаков изменился: LightGBM лучше по всем метрикам, калибровка теперь улучшает Brier; `ANALYSIS.md` обновлён. При этом семантика цели T vs T+1 остаётся неподтверждённой и описана как ограничение.
+  - предыдущий вывод «бейзлайн лучше LightGBM на бюджете 5%» после исправления признаков изменился: LightGBM лучше по всем метрикам, калибровка теперь улучшает Brier; `ANALYSIS.md` обновлён. При этом семантика цели T vs T+1 остаётся неподтверждённой и описана как ограничение;
+  - по рекомендации GPT исправлен синтетический survival-эксперимент (независимые train/eval, fitted Weibull vs oracle в равных условиях) и проверены age-balanced LightGBM, структурные M1/M2 и текущий статус-выживаемость на rolling-валидации. Ни один кандидат не прошёл заранее зафиксированные train-only критерии (age-balanced ухудшил within-age AUC, структурные дали +0.003–0.004 AUC лишь в 1 из 3 фолдов и падение global lift на ~5.3–5.4%; survival-допущения на реальном train не подтверждены) — production-модель 1.1 оставлена, отрицательные результаты зафиксированы в `ANALYSIS.md` §8.
 - **Что проверялось вручную:** нормативные golden-значения признаков/политики/метрик, сравнение CLI и API, разбор реального drift-отчёта и метрик перед описанием в `ANALYSIS.md`. `label` T+1 в проверках не использовался.
 
 ## Чек-лист проверки
