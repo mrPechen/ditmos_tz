@@ -27,7 +27,13 @@ def _basic_numeric_stats(series: pd.Series) -> dict[str, Any]:
     vals = series.to_numpy(dtype=float)
     finite = vals[np.isfinite(vals)]
     if len(finite) == 0:
-        return {"min": None, "median": None, "max": None, "nonzero_share": 0.0, "missing_ratio": 1.0}
+        return {
+            "min": None,
+            "median": None,
+            "max": None,
+            "nonzero_share": 0.0,
+            "missing_ratio": 1.0,
+        }
     return {
         "min": float(np.min(finite)),
         "median": float(np.median(finite)),
@@ -52,11 +58,15 @@ def _dataset_stats(df: pd.DataFrame, include_label: bool) -> dict[str, Any]:
         "add": {},
     }
     if include_label and LABEL_COL in df.columns:
-        stats["label_rate"] = float(pd.to_numeric(df[LABEL_COL], errors="coerce").mean())
+        stats["label_rate"] = float(
+            pd.to_numeric(df[LABEL_COL], errors="coerce").mean()
+        )
     time_vals = _numeric_series(df, TIME_COL)
     for col in DATA_COLS:
         series = _numeric_series(df, col)
-        stats["nonzero_share"][col] = float(((series != 0) & series.notna()).mean()) if n else 0.0
+        stats["nonzero_share"][col] = (
+            float(((series != 0) & series.notna()).mean()) if n else 0.0
+        )
         if col != TIME_COL:
             stats["future_events"][col] = int((series > time_vals).sum())
             stats["negative_events"][col] = int((series < 0).sum())
@@ -64,7 +74,9 @@ def _dataset_stats(df: pd.DataFrame, include_label: bool) -> dict[str, Any]:
         vals = df[flag].map(canonical_category)
         counts = vals.value_counts()
         stats["flag_cardinality"][flag] = int(counts.size)
-        stats["flag_top_values"][flag] = {str(k): int(v) for k, v in counts.head(5).items()}
+        stats["flag_top_values"][flag] = {
+            str(k): int(v) for k, v in counts.head(5).items()
+        }
     for col in ADD_COLS:
         stats["add"][col] = _basic_numeric_stats(_numeric_series(df, col))
     return stats
@@ -82,8 +94,14 @@ def _split_preview(train_df: pd.DataFrame) -> dict[str, Any]:
         "calibration_rows": int(len(calib)),
         "evaluation_rows": int(len(eval_)),
         "fit_data16": [float(fit[TIME_COL].min()), float(fit[TIME_COL].max())],
-        "calibration_data16": [float(calib[TIME_COL].min()), float(calib[TIME_COL].max())],
-        "evaluation_data16": [float(eval_[TIME_COL].min()), float(eval_[TIME_COL].max())],
+        "calibration_data16": [
+            float(calib[TIME_COL].min()),
+            float(calib[TIME_COL].max()),
+        ],
+        "evaluation_data16": [
+            float(eval_[TIME_COL].min()),
+            float(eval_[TIME_COL].max()),
+        ],
         "positive_rate": {
             "fit": float(fit[LABEL_COL].mean()),
             "calibration": float(calib[LABEL_COL].mean()),
@@ -110,7 +128,9 @@ def run_eda(train_path: str | Path, test_path: str | Path) -> dict[str, Any]:
     """
     train_read = read_snapshot_csv(train_path, include_label=True)
     if train_read.read_error or train_read.duplicate_headers or train_read.df is None:
-        raise ValueError(f"cannot read train CSV: {train_read.read_error or train_read.duplicate_headers}")
+        raise ValueError(
+            f"cannot read train CSV: {train_read.read_error or train_read.duplicate_headers}"
+        )
     if LABEL_COL not in train_read.df.columns:
         raise ValueError("train CSV must contain label")
     train_df = train_read.df
@@ -118,7 +138,9 @@ def run_eda(train_path: str | Path, test_path: str | Path) -> dict[str, Any]:
     # label тестового среза исключается на уровне чтения (usecols) и не попадает в статистики.
     test_read = read_snapshot_csv(test_path, include_label=False)
     if test_read.read_error or test_read.duplicate_headers or test_read.df is None:
-        raise ValueError(f"cannot read test CSV: {test_read.read_error or test_read.duplicate_headers}")
+        raise ValueError(
+            f"cannot read test CSV: {test_read.read_error or test_read.duplicate_headers}"
+        )
     test_df = test_read.df
     if LABEL_COL in test_df.columns:  # защитная проверка: сюда label попасть не должен
         raise ValueError("internal error: label leaked into test features")
@@ -132,8 +154,12 @@ def run_eda(train_path: str | Path, test_path: str | Path) -> dict[str, Any]:
         "missing_ids_in_test": len(train_ids - test_ids),
     }
     if common:
-        tr_part = train_df.assign(_id=train_df[ID_COL].astype(str).str.strip()).set_index("_id")
-        te_part = test_df.assign(_id=test_df[ID_COL].astype(str).str.strip()).set_index("_id")
+        tr_part = train_df.assign(
+            _id=train_df[ID_COL].astype(str).str.strip()
+        ).set_index("_id")
+        te_part = test_df.assign(_id=test_df[ID_COL].astype(str).str.strip()).set_index(
+            "_id"
+        )
         deltas = (
             _numeric_series(te_part.loc[common], TIME_COL).to_numpy()
             - _numeric_series(tr_part.loc[common], TIME_COL).to_numpy()
@@ -143,8 +169,12 @@ def run_eda(train_path: str | Path, test_path: str | Path) -> dict[str, Any]:
             "median": float(np.median(deltas)),
             "max": float(np.max(deltas)),
         }
-        comparison["add2_median_train"] = _basic_numeric_stats(_numeric_series(train_df, "add2"))["median"]
-        comparison["add2_median_test"] = _basic_numeric_stats(_numeric_series(test_df, "add2"))["median"]
+        comparison["add2_median_train"] = _basic_numeric_stats(
+            _numeric_series(train_df, "add2")
+        )["median"]
+        comparison["add2_median_test"] = _basic_numeric_stats(
+            _numeric_series(test_df, "add2")
+        )["median"]
 
     result: dict[str, Any] = {
         "label_ignored_for_test": True,
@@ -158,7 +188,9 @@ def run_eda(train_path: str | Path, test_path: str | Path) -> dict[str, Any]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI для scripts/eda.py."""
-    parser = argparse.ArgumentParser(prog="eda", description="EDA for T and T+1 snapshots")
+    parser = argparse.ArgumentParser(
+        prog="eda", description="EDA for T and T+1 snapshots"
+    )
     parser.add_argument("--train", required=True)
     parser.add_argument("--test", required=True)
     parser.add_argument("--output", default=None)

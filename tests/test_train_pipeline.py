@@ -32,8 +32,14 @@ def test_train_pipeline_builds_self_contained_artifact():
     assert art.policy == {"type": "top_k_budget", "budget": "0.05", "version": 1}
     assert art.metrics["definitions"]["pr_auc"] == "average_precision_score"
     split = art.metrics["split"]
-    assert split["fit_rows"] > 0 and split["calibration_rows"] > 0 and split["evaluation_rows"] > 0
-    assert split["fit_rows"] + split["calibration_rows"] + split["evaluation_rows"] == len(df)
+    assert (
+        split["fit_rows"] > 0
+        and split["calibration_rows"] > 0
+        and split["evaluation_rows"] > 0
+    )
+    assert split["fit_rows"] + split["calibration_rows"] + split[
+        "evaluation_rows"
+    ] == len(df)
     assert "raw" in art.metrics["baseline"] and "calibrated" in art.metrics["baseline"]
     assert "raw" in art.metrics["final"] and "calibrated" in art.metrics["final"]
     for model_name in ["baseline", "final"]:
@@ -127,19 +133,27 @@ def test_inference_is_frozen_and_score_independent_of_batch_and_id():
     one = batch.iloc[[3]].copy()
     r_one, pred_one = predict_frame(one, art)
     assert pred_one is not None
-    assert pred_one.loc[0, "score"] == pytest.approx(pred_all.loc[3, "score"], abs=1e-12)
+    assert pred_one.loc[0, "score"] == pytest.approx(
+        pred_all.loc[3, "score"], abs=1e-12
+    )
 
     shuffled = batch.iloc[::-1].reset_index(drop=True)
     _, pred_shuf = predict_frame(shuffled, art)
-    merged = pred_shuf.merge(pred_all[["id", "score"]], on="id", suffixes=("_shuf", "_orig"))
+    merged = pred_shuf.merge(
+        pred_all[["id", "score"]], on="id", suffixes=("_shuf", "_orig")
+    )
     assert len(merged) == len(batch)
-    np.testing.assert_allclose(merged["score_shuf"], merged["score_orig"], rtol=0, atol=1e-12)
+    np.testing.assert_allclose(
+        merged["score_shuf"], merged["score_orig"], rtol=0, atol=1e-12
+    )
 
     # replacing id does not change score
     renamed = one.copy()
     renamed["id"] = "completely-other-id"
     _, pred_renamed = predict_frame(renamed, art)
-    assert pred_renamed.loc[0, "score"] == pytest.approx(pred_one.loc[0, "score"], abs=1e-12)
+    assert pred_renamed.loc[0, "score"] == pytest.approx(
+        pred_one.loc[0, "score"], abs=1e-12
+    )
 
     # replacing label values does not change predictions
     with_wrong_label = batch.copy()

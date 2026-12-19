@@ -30,7 +30,9 @@ def _multipart(csv_data: bytes, filename: str = "batch.csv") -> dict:
 async def _client(app):
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
             yield client
 
 
@@ -78,7 +80,10 @@ async def test_predict_success_csv_and_label_ignored(tiny_artifact_dir):
         assert all(p["alert"] in (0, 1) for p in preds)
         assert sum(p["alert"] for p in preds) == 0  # floor(0.05 * 12) = 0
         assert "validationReport" in body
-        assert body["validationReport"]["verdict"] in {"accepted", "accepted_with_warnings"}
+        assert body["validationReport"]["verdict"] in {
+            "accepted",
+            "accepted_with_warnings",
+        }
 
         extra = batch.copy()
         extra["label"] = 1
@@ -87,7 +92,9 @@ async def test_predict_success_csv_and_label_ignored(tiny_artifact_dir):
         assert r2.status_code == 200
         body2 = r2.json()
         assert body2["predictions"] == preds
-        codes = {(w["code"], w.get("column")) for w in body2["validationReport"]["warnings"]}
+        codes = {
+            (w["code"], w.get("column")) for w in body2["validationReport"]["warnings"]
+        }
         assert ("ignored_column", "label") in codes
         assert ("ignored_extra_column", "extra") in codes
 
@@ -168,7 +175,9 @@ async def test_api_422_structural_and_400_malformed(tiny_artifact_dir):
 
 
 @pytest.mark.asyncio
-async def test_api_413_size_limit_without_content_length_and_handler_not_called(tiny_artifact_dir):
+async def test_api_413_size_limit_without_content_length_and_handler_not_called(
+    tiny_artifact_dir,
+):
     service = PredictionService(load_artifact(tiny_artifact_dir))
     calls = {"n": 0}
     orig = service.predict_payload_sync
@@ -178,7 +187,10 @@ async def test_api_413_size_limit_without_content_length_and_handler_not_called(
         return orig(payload, strict=strict, max_rows=max_rows)
 
     service.predict_payload_sync = spy  # type: ignore[method-assign]
-    app = create_app(Settings(artifact_dir=str(tiny_artifact_dir), max_upload_bytes=50), service=service)
+    app = create_app(
+        Settings(artifact_dir=str(tiny_artifact_dir), max_upload_bytes=50),
+        service=service,
+    )
     batch = make_mini_batch(3, seed=57)
     body = _csv_bytes(batch)
     assert len(body) > 50
@@ -186,10 +198,14 @@ async def test_api_413_size_limit_without_content_length_and_handler_not_called(
     # Build multipart body manually so we can send it without Content-Length and in chunks.
     boundary = "----ditmos-boundary"
     multipart = (
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="file"; filename="batch.csv"\r\n'
-        f"Content-Type: text/csv\r\n\r\n"
-    ).encode() + body + f"\r\n--{boundary}--\r\n".encode()
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="batch.csv"\r\n'
+            f"Content-Type: text/csv\r\n\r\n"
+        ).encode()
+        + body
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
 
     async def receive():
         # split into chunks and do not send Content-Length
@@ -214,7 +230,9 @@ async def test_api_413_size_limit_without_content_length_and_handler_not_called(
         "path": "/predict",
         "raw_path": b"/predict",
         "query_string": b"",
-        "headers": [(b"content-type", f"multipart/form-data; boundary={boundary}".encode())],
+        "headers": [
+            (b"content-type", f"multipart/form-data; boundary={boundary}".encode())
+        ],
         "client": ("test", 123),
         "server": ("test", 80),
     }
@@ -241,7 +259,9 @@ async def test_api_model_not_loaded_returns_503(tmp_path):
         h = await client.get("/health")
         assert h.status_code == 200
         assert h.json()["modelLoaded"] is False
-        r = await client.post("/predict", files=_multipart(_csv_bytes(make_mini_batch(2, seed=59))))
+        r = await client.post(
+            "/predict", files=_multipart(_csv_bytes(make_mini_batch(2, seed=59)))
+        )
         assert r.status_code == 503
         info = await client.get("/model-info")
         assert info.status_code == 503
@@ -264,7 +284,9 @@ async def test_api_health_responsive_during_blocking_predict(tiny_artifact_dir):
     app = create_app(Settings(artifact_dir=str(tiny_artifact_dir)), service=service)
     batch = make_mini_batch(6, seed=60)
     async with _client(app) as client:
-        task = asyncio.create_task(client.post("/predict", files=_multipart(_csv_bytes(batch))))
+        task = asyncio.create_task(
+            client.post("/predict", files=_multipart(_csv_bytes(batch)))
+        )
         assert await asyncio.to_thread(started.wait, 5)
         t0 = time.perf_counter()
         h = await asyncio.wait_for(client.get("/health"), timeout=1.0)

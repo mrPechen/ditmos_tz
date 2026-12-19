@@ -104,9 +104,16 @@ def temporal_split(
     if len(set(work[LABEL_COL].unique())) < 2:
         raise ValueError("both classes are required in training data")
 
-    sorted_df = work.sort_values([TIME_COL, ID_COL], kind="mergesort").reset_index(drop=True)
+    sorted_df = work.sort_values([TIME_COL, ID_COL], kind="mergesort").reset_index(
+        drop=True
+    )
     n = len(sorted_df)
-    if not (ratios[0] > 0 and ratios[1] > 0 and ratios[2] > 0 and abs(sum(ratios) - 1.0) < 1e-9):
+    if not (
+        ratios[0] > 0
+        and ratios[1] > 0
+        and ratios[2] > 0
+        and abs(sum(ratios) - 1.0) < 1e-9
+    ):
         raise ValueError("split ratios must be positive and sum to 1")
     targets = [int(n * ratios[0]), int(n * (ratios[0] + ratios[1]))]
 
@@ -122,11 +129,15 @@ def temporal_split(
     for target in targets:
         cut = next((end for end in group_ends if end >= target), None)
         if cut is None:
-            raise ValueError("cannot place split boundary without splitting equal data16")
+            raise ValueError(
+                "cannot place split boundary without splitting equal data16"
+            )
         cuts.append(cut)
     cut1, cut2 = cuts
     if not (0 < cut1 < cut2 < n):
-        raise ValueError("temporal split produced empty or degenerate blocks; cannot split safely")
+        raise ValueError(
+            "temporal split produced empty or degenerate blocks; cannot split safely"
+        )
 
     fit = sorted_df.iloc[:cut1].copy()
     calib = sorted_df.iloc[cut1:cut2].copy()
@@ -194,7 +205,9 @@ def _calibrate(raw_calib: np.ndarray, y_calib: np.ndarray) -> IsotonicRegression
     return cal
 
 
-def _apply_calibrator(calibrator: IsotonicRegression | None, raw: np.ndarray) -> np.ndarray:
+def _apply_calibrator(
+    calibrator: IsotonicRegression | None, raw: np.ndarray
+) -> np.ndarray:
     if calibrator is None:
         return np.clip(np.asarray(raw, dtype=float), 0.0, 1.0)
     return np.clip(np.asarray(calibrator.predict(raw), dtype=float), 0.0, 1.0)
@@ -273,8 +286,14 @@ def train_pipeline(
         "calibration_rows": int(len(calib_df)),
         "evaluation_rows": int(len(eval_df)),
         "fit_data16": [float(fit_df[TIME_COL].min()), float(fit_df[TIME_COL].max())],
-        "calibration_data16": [float(calib_df[TIME_COL].min()), float(calib_df[TIME_COL].max())],
-        "evaluation_data16": [float(eval_df[TIME_COL].min()), float(eval_df[TIME_COL].max())],
+        "calibration_data16": [
+            float(calib_df[TIME_COL].min()),
+            float(calib_df[TIME_COL].max()),
+        ],
+        "evaluation_data16": [
+            float(eval_df[TIME_COL].min()),
+            float(eval_df[TIME_COL].max()),
+        ],
         "positive_rate": {
             "fit": float(fit_df[LABEL_COL].mean()),
             "calibration": float(calib_df[LABEL_COL].mean()),

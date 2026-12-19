@@ -84,7 +84,9 @@ def test_temporal_split_keeps_ties_together_and_preserves_order():
     fit, calib, eval_ = temporal_split(df)
     assert len(fit) + len(calib) + len(eval_) == len(df)
     assert fit["id"].is_unique and calib["id"].is_unique and eval_["id"].is_unique
-    assert set(fit["id"]).isdisjoint(calib["id"]) and set(calib["id"]).isdisjoint(eval_["id"])
+    assert set(fit["id"]).isdisjoint(calib["id"]) and set(calib["id"]).isdisjoint(
+        eval_["id"]
+    )
     assert set(fit["data16"]).isdisjoint(calib["data16"])
     assert set(calib["data16"]).isdisjoint(eval_["data16"])
     assert fit["data16"].max() < calib["data16"].min()
@@ -120,7 +122,9 @@ def test_compute_reference_stats_numeric_and_categorical():
     assert math.isclose(stats["category_frequencies"]["flag1"]["a"], 0.5)
     assert math.isclose(stats["category_frequencies"]["flag1"]["b"], 0.25)
     assert math.isclose(stats["category_frequencies"]["flag1"][CAT_MISSING], 0.25)
-    assert sorted(stats["known_id_hashes"]) == sorted([hash_id(x) for x in ["idA", "idB", "idC", "idD"]])
+    assert sorted(stats["known_id_hashes"]) == sorted(
+        [hash_id(x) for x in ["idA", "idB", "idC", "idD"]]
+    )
     assert "label" not in json.dumps(stats, allow_nan=False).lower()
 
 
@@ -165,10 +169,15 @@ def test_artifact_roundtrip_and_no_label_or_raw_ids(tmp_path):
     assert loaded.model == {"dummy": 1}
     assert loaded.preprocessor.feature_columns_ == art.preprocessor.feature_columns_
 
-    json_texts = "\n".join(p.read_text(encoding="utf-8") for p in art_dir.glob("*.json"))
+    json_texts = "\n".join(
+        p.read_text(encoding="utf-8") for p in art_dir.glob("*.json")
+    )
     assert "idA" not in json_texts and "idB" not in json_texts
     assert "id_to_label" not in json_texts
-    assert "label" not in json_texts.lower() or "label" not in loaded.schema["required_columns"]
+    assert (
+        "label" not in json_texts.lower()
+        or "label" not in loaded.schema["required_columns"]
+    )
     # known ids stored as hashes, not raw ids
     ids_file = art_dir / "known_ids.json.gz"
     assert ids_file.exists()

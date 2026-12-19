@@ -39,7 +39,10 @@ def _compare_to_golden(out: pd.DataFrame, golden: pd.DataFrame, budget: str) -> 
     # Независимая проверка Top-K по неокруглённым скорам
     k = compute_k(budget, len(out))
     assert int(out["alert"].sum()) == k
-    ranked = sorted(range(len(out)), key=lambda i: (-float(out.loc[i, "score"]), str(out.loc[i, "id"])))
+    ranked = sorted(
+        range(len(out)),
+        key=lambda i: (-float(out.loc[i, "score"]), str(out.loc[i, "id"])),
+    )
     expected_ids = {str(out.loc[i, "id"]) for i in ranked[:k]}
     assert set(out.loc[out["alert"] == 1, "id"].astype(str)) == expected_ids
 
@@ -91,10 +94,18 @@ def test_api_matches_same_synthetic_golden(tiny_artifact_dir):
     async def run():
         async with app.router.lifespan_context(app):
             transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://test"
+            ) as client:
                 r = await client.post(
                     "/predict",
-                    files={"file": ("golden_batch.csv", batch.to_csv(index=False).encode(), "text/csv")},
+                    files={
+                        "file": (
+                            "golden_batch.csv",
+                            batch.to_csv(index=False).encode(),
+                            "text/csv",
+                        )
+                    },
                 )
         assert r.status_code == 200, r.text
         preds = r.json()["predictions"]

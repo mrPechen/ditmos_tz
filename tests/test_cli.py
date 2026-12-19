@@ -22,7 +22,9 @@ def _write_df(df: pd.DataFrame, path: Path) -> None:
     df.to_csv(path, index=False)
 
 
-def test_predict_cli_success_outputs_columns_order_and_report(tiny_artifact_dir, tmp_path):
+def test_predict_cli_success_outputs_columns_order_and_report(
+    tiny_artifact_dir, tmp_path
+):
     batch = make_mini_batch(12, seed=3)
     inp = tmp_path / "batch.csv"
     out = tmp_path / "out.csv"
@@ -65,7 +67,15 @@ def test_predict_cli_ignores_label_and_extra_columns(tiny_artifact_dir, tmp_path
     extra["Unnamed: 0"] = range(len(extra))
     _write_df(extra, inp_extra)
 
-    r1 = _run_cli("predict", "--model-dir", str(tiny_artifact_dir), "--input", str(inp_clean), "--output", str(out_clean))
+    r1 = _run_cli(
+        "predict",
+        "--model-dir",
+        str(tiny_artifact_dir),
+        "--input",
+        str(inp_clean),
+        "--output",
+        str(out_clean),
+    )
     r2 = _run_cli(
         "predict",
         "--model-dir",
@@ -88,7 +98,9 @@ def test_predict_cli_ignores_label_and_extra_columns(tiny_artifact_dir, tmp_path
     assert ("ignored_extra_column", "extra") in codes
 
 
-def test_predict_cli_structural_error_preserves_existing_output(tiny_artifact_dir, tmp_path):
+def test_predict_cli_structural_error_preserves_existing_output(
+    tiny_artifact_dir, tmp_path
+):
     batch = make_mini_batch(5, seed=5)
     bad = batch.drop(columns=["data7"])
     inp = tmp_path / "bad.csv"
@@ -111,7 +123,10 @@ def test_predict_cli_structural_error_preserves_existing_output(tiny_artifact_di
     assert out.read_text(encoding="utf-8") == "SENTINEL"
     payload = json.loads(report.read_text(encoding="utf-8"))
     assert payload["verdict"] == "rejected"
-    assert any(e["code"] == "missing_column" and e.get("column") == "data7" for e in payload["errors"])
+    assert any(
+        e["code"] == "missing_column" and e.get("column") == "data7"
+        for e in payload["errors"]
+    )
 
 
 def test_predict_cli_path_collision_fails_before_reading(tiny_artifact_dir, tmp_path):
@@ -119,12 +134,22 @@ def test_predict_cli_path_collision_fails_before_reading(tiny_artifact_dir, tmp_
     inp = tmp_path / "batch.csv"
     _write_df(batch, inp)
     original = inp.read_text(encoding="utf-8")
-    res = _run_cli("predict", "--model-dir", str(tiny_artifact_dir), "--input", str(inp), "--output", str(inp))
+    res = _run_cli(
+        "predict",
+        "--model-dir",
+        str(tiny_artifact_dir),
+        "--input",
+        str(inp),
+        "--output",
+        str(inp),
+    )
     assert res.returncode != 0
     assert inp.read_text(encoding="utf-8") == original
 
 
-def test_prepare_cli_strips_only_label_and_preserves_other_columns(tiny_artifact_dir, tmp_path):
+def test_prepare_cli_strips_only_label_and_preserves_other_columns(
+    tiny_artifact_dir, tmp_path
+):
     batch = make_mini_batch(6, seed=7)
     batch["label"] = [0, 1, 0, 1, 0, 1]
     batch["extra"] = "e"
@@ -146,7 +171,15 @@ def test_prepare_cli_strips_only_label_and_preserves_other_columns(tiny_artifact
     assert "extra" in header_out
     # prepared slice accepted by predict
     pred_out = tmp_path / "pred.csv"
-    r = _run_cli("predict", "--model-dir", str(tiny_artifact_dir), "--input", str(out), "--output", str(pred_out))
+    r = _run_cli(
+        "predict",
+        "--model-dir",
+        str(tiny_artifact_dir),
+        "--input",
+        str(out),
+        "--output",
+        str(pred_out),
+    )
     assert r.returncode == 0, r.stderr
     pred = pd.read_csv(pred_out, dtype={"id": str})
     assert pred["id"].tolist() == batch["id"].tolist()
@@ -158,7 +191,13 @@ def test_prepare_cli_collision_and_missing_input(tmp_path):
     r = _run_cli("prepare", "--input", str(inp), "--output", str(inp))
     assert r.returncode != 0
     assert inp.read_text(encoding="utf-8") == "id,data16\n1,10\n"
-    r2 = _run_cli("prepare", "--input", str(tmp_path / "missing.csv"), "--output", str(tmp_path / "o.csv"))
+    r2 = _run_cli(
+        "prepare",
+        "--input",
+        str(tmp_path / "missing.csv"),
+        "--output",
+        str(tmp_path / "o.csv"),
+    )
     assert r2.returncode != 0
 
 
@@ -166,6 +205,14 @@ def test_predict_cli_requires_existing_artifact(tmp_path):
     inp = tmp_path / "b.csv"
     _write_df(make_mini_batch(3, seed=8), inp)
     out = tmp_path / "o.csv"
-    res = _run_cli("predict", "--model-dir", str(tmp_path / "no_art"), "--input", str(inp), "--output", str(out))
+    res = _run_cli(
+        "predict",
+        "--model-dir",
+        str(tmp_path / "no_art"),
+        "--input",
+        str(inp),
+        "--output",
+        str(out),
+    )
     assert res.returncode != 0
     assert not out.exists()

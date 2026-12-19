@@ -21,7 +21,9 @@ from ditmos.utils import to_jsonable
 from ditmos.validation import ValidationReport, validate_snapshot
 
 
-def fit_categories_from_preprocessor(preprocessor: FeatureTransformer) -> dict[str, list[str]]:
+def fit_categories_from_preprocessor(
+    preprocessor: FeatureTransformer,
+) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for flag in FLAG_COLS:
         cats = list(preprocessor.categories_.get(flag, []))
@@ -66,7 +68,9 @@ def predict_frame(
         fit_categories=fit_categories,
         reference_stats=artifact.reference_stats,
         strict=strict,
-        thresholds=thresholds if thresholds is not None else (artifact.thresholds or None),
+        thresholds=(
+            thresholds if thresholds is not None else (artifact.thresholds or None)
+        ),
         dropped_columns=dropped_columns,
     )
     if clean is None:
@@ -92,7 +96,9 @@ def predict_source(
             fit_categories=fit_categories_from_preprocessor(artifact.preprocessor),
             reference_stats=artifact.reference_stats,
             strict=strict,
-            thresholds=thresholds if thresholds is not None else (artifact.thresholds or None),
+            thresholds=(
+                thresholds if thresholds is not None else (artifact.thresholds or None)
+            ),
             dropped_columns=read.dropped_columns,
             duplicate_headers=read.duplicate_headers or None,
             read_error=read.read_error,
@@ -110,7 +116,9 @@ def predict_source(
 def atomic_write_csv(df: pd.DataFrame, output_path: str | Path) -> None:
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=str(out.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{out.name}.", suffix=".tmp", dir=str(out.parent)
+    )
     os.close(fd)
     try:
         df.to_csv(tmp_name, index=False)
@@ -127,12 +135,18 @@ def write_report_json(report: ValidationReport, report_path: str | Path) -> None
     p = Path(report_path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(
-        json.dumps(to_jsonable(report.to_dict()), ensure_ascii=False, indent=2, allow_nan=False),
+        json.dumps(
+            to_jsonable(report.to_dict()), ensure_ascii=False, indent=2, allow_nan=False
+        ),
         encoding="utf-8",
     )
 
 
-def check_path_collisions(input_path: str | Path, output_path: str | Path, report_path: str | Path | None = None) -> None:
+def check_path_collisions(
+    input_path: str | Path,
+    output_path: str | Path,
+    report_path: str | Path | None = None,
+) -> None:
     paths = [Path(input_path).resolve(), Path(output_path).resolve()]
     if report_path is not None:
         paths.append(Path(report_path).resolve())
@@ -148,13 +162,16 @@ def prepare_slice(input_path: str | Path, output_path: str | Path) -> None:
     if not inp.exists():
         raise FileNotFoundError(f"input file not found: {inp}")
     out.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=str(out.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{out.name}.", suffix=".tmp", dir=str(out.parent)
+    )
     os.close(fd)
     wrote_header = False
     try:
-        with open(inp, "r", encoding="utf-8-sig", newline="") as fin, open(
-            tmp_name, "w", encoding="utf-8", newline=""
-        ) as fout:
+        with (
+            open(inp, "r", encoding="utf-8-sig", newline="") as fin,
+            open(tmp_name, "w", encoding="utf-8", newline="") as fout,
+        ):
             reader = csv.reader(fin)
             writer = csv.writer(fout)
             try:

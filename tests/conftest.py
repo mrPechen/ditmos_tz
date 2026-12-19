@@ -22,7 +22,9 @@ def make_row(**overrides) -> dict:
     return row
 
 
-def make_synthetic_train(n: int = 300, seed: int = 42, informative: bool = True) -> pd.DataFrame:
+def make_synthetic_train(
+    n: int = 300, seed: int = 42, informative: bool = True
+) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     rows = []
     for i in range(n):
@@ -41,8 +43,14 @@ def make_synthetic_train(n: int = 300, seed: int = 42, informative: bool = True)
             if label == 1:
                 row["data7"] = t - int(rng.integers(0, 5))
             else:
-                row["data7"] = 0 if rng.random() < 0.6 else t - int(rng.integers(300, 900))
-            row["flag1"] = "a" if (label == 1 and rng.random() < 0.75) else str(rng.choice(["a", "b", "c"]))
+                row["data7"] = (
+                    0 if rng.random() < 0.6 else t - int(rng.integers(300, 900))
+                )
+            row["flag1"] = (
+                "a"
+                if (label == 1 and rng.random() < 0.75)
+                else str(rng.choice(["a", "b", "c"]))
+            )
         else:
             if rng.random() < 0.7:
                 row["data7"] = t - int(rng.integers(0, 500))
@@ -70,7 +78,9 @@ def make_mini_batch(
 ) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     rows = []
-    base = make_synthetic_train(n=n, seed=seed, informative=True).drop(columns=[LABEL_COL])
+    base = make_synthetic_train(n=n, seed=seed, informative=True).drop(
+        columns=[LABEL_COL]
+    )
     for i, rec in base.iterrows():
         row = rec.to_dict()
         row[ID_COL] = f"new{i:05d}" if new_ids else f"dev{i:05d}"

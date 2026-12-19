@@ -42,7 +42,9 @@ def test_read_snapshot_csv_never_selects_label_values():
     assert "label" not in read2.df.columns
 
 
-def test_predictions_invariant_to_label_values_and_csv_projection(tiny_artifact, tmp_path):
+def test_predictions_invariant_to_label_values_and_csv_projection(
+    tiny_artifact, tmp_path
+):
     batch = make_mini_batch(8, seed=12)
     clean_csv = batch.to_csv(index=False).encode()
     with_label = batch.copy()
@@ -86,20 +88,30 @@ def test_inference_modules_have_no_label_value_access():
     }
     offenders = []
     for path in inference_modules:
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        for lineno, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
             if "label" not in line.lower():
                 continue
             if any(fragment in line for fragment in allowed_fragments):
                 continue
             if line.strip().startswith(("#", '"', "'")):
                 continue
-            if "подпис" in line.lower() or "метк" in line.lower() or "размет" in line.lower():
+            if (
+                "подпис" in line.lower()
+                or "метк" in line.lower()
+                or "размет" in line.lower()
+            ):
                 continue
             offenders.append(f"{path.name}:{lineno}: {line.strip()}")
-    assert offenders == [], f"unexpected label references in inference modules: {offenders}"
+    assert (
+        offenders == []
+    ), f"unexpected label references in inference modules: {offenders}"
 
 
-def test_artifact_contains_no_id_to_label_mapping_and_no_raw_ids(tmp_path, tiny_artifact):
+def test_artifact_contains_no_id_to_label_mapping_and_no_raw_ids(
+    tmp_path, tiny_artifact
+):
     art_dir = tmp_path / "art"
     save_artifact(tiny_artifact, art_dir)
     all_json = "\n".join(p.read_text(encoding="utf-8") for p in art_dir.glob("*.json"))

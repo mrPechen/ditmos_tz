@@ -13,7 +13,9 @@ class BodySizeLimitMiddleware:
         self.app = app
         self.max_bytes = int(max_bytes)
 
-    async def _send_413(self, send: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
+    async def _send_413(
+        self, send: Callable[[dict[str, Any]], Awaitable[None]]
+    ) -> None:
         """Отправить минимальный JSON-ответ 413."""
         payload = json.dumps(
             {"detail": f"payload too large: limit {self.max_bytes} bytes"}
@@ -86,14 +88,20 @@ class BodySizeLimitMiddleware:
             nonlocal delivered
             if not delivered:
                 delivered = True
-                return {"type": "http.request", "body": buffered_body, "more_body": False}
+                return {
+                    "type": "http.request",
+                    "body": buffered_body,
+                    "more_body": False,
+                }
             return await receive()
 
         # === ШАГ 3: Передаём буферизованное тело в приложение ===
         await self.app(scope, replay_receive, send)
 
 
-def _single_message_receive(message: dict[str, Any]) -> Callable[[], Awaitable[dict[str, Any]]]:
+def _single_message_receive(
+    message: dict[str, Any],
+) -> Callable[[], Awaitable[dict[str, Any]]]:
     """Создать receive, который один раз отдаёт заранее полученное сообщение."""
 
     delivered = False

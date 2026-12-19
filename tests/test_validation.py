@@ -42,7 +42,13 @@ def _validate(df, **kwargs):
     return validate_snapshot(df, **params)
 
 
-def _reference(add2_median=100.0, add2_iqr=10.0, data15_nonzero=0.0, flag1_freq=None, known_ids=None):
+def _reference(
+    add2_median=100.0,
+    add2_iqr=10.0,
+    data15_nonzero=0.0,
+    flag1_freq=None,
+    known_ids=None,
+):
     return {
         "numeric": {
             "add2": {
@@ -68,7 +74,9 @@ def test_missing_required_column_rejected():
     report, clean = _validate(df)
     assert report.verdict == "rejected"
     assert clean is None
-    assert any(e["code"] == "missing_column" and e["column"] == "data7" for e in report.errors)
+    assert any(
+        e["code"] == "missing_column" and e["column"] == "data7" for e in report.errors
+    )
 
 
 def test_structural_errors_read_and_header():
@@ -94,11 +102,16 @@ def test_invalid_numeric_inf_and_invalid_data16():
     df = _df([_row(data16="abc")])
     report, clean = _validate(df)
     assert report.verdict == "rejected" and clean is None
-    assert any(e["code"] in {"invalid_numeric", "invalid_data16"} and e["column"] == "data16" for e in report.errors)
+    assert any(
+        e["code"] in {"invalid_numeric", "invalid_data16"} and e["column"] == "data16"
+        for e in report.errors
+    )
 
     df2 = _df([_row(add2="inf")])
     report2, _ = _validate(df2)
-    assert any(e["code"] == "infinite_value" and e["column"] == "add2" for e in report2.errors)
+    assert any(
+        e["code"] == "infinite_value" and e["column"] == "add2" for e in report2.errors
+    )
 
     for bad in [0, -5, None]:
         df3 = _df([_row(data16=bad)])
@@ -107,14 +120,18 @@ def test_invalid_numeric_inf_and_invalid_data16():
 
     df4 = _df([_row(add2="not-a-number")])
     report4, _ = _validate(df4)
-    assert any(e["code"] == "invalid_numeric" and e["column"] == "add2" for e in report4.errors)
+    assert any(
+        e["code"] == "invalid_numeric" and e["column"] == "add2" for e in report4.errors
+    )
 
 
 def test_missing_column_vs_fully_empty_numeric_column():
     df_missing = _df([_row()]).drop(columns=["add2"])
     report_m, clean_m = _validate(df_missing)
     assert report_m.verdict == "rejected" and clean_m is None
-    assert any(e["code"] == "missing_column" and e["column"] == "add2" for e in report_m.errors)
+    assert any(
+        e["code"] == "missing_column" and e["column"] == "add2" for e in report_m.errors
+    )
 
     df_empty = _df([_row(add2=None), _row(id="id1", add2=None)])
     report_e, clean_e = _validate(df_empty, reference_stats=_reference())
@@ -122,13 +139,18 @@ def test_missing_column_vs_fully_empty_numeric_column():
     assert clean_e is not None
     codes = [w["code"] for w in report_e.warnings]
     assert "empty_numeric_column" in codes
-    assert any(w["code"] == "missing_values" and w["column"] == "add2" for w in report_e.warnings)
+    assert any(
+        w["code"] == "missing_values" and w["column"] == "add2"
+        for w in report_e.warnings
+    )
 
 
 def test_label_and_extra_columns_ignored_and_dropped():
     df = _df([_row(label=1, extra="x"), _row(id="id1", label=0, extra="y")])
     df["Unnamed: 0"] = [0, 1]
-    report, clean = _validate(df, dropped_columns=["label"], reference_stats=_reference())
+    report, clean = _validate(
+        df, dropped_columns=["label"], reference_stats=_reference()
+    )
     assert report.verdict in {"accepted", "accepted_with_warnings"}
     assert clean is not None
     assert "label" not in clean.columns and "extra" not in clean.columns
@@ -149,8 +171,18 @@ def test_recoverable_anomalies_and_metrics():
     report, clean = _validate(
         df,
         fit_categories={"flag1": ["a"]},
-        reference_stats=_reference(flag1_freq={"a": 0.8, "b": 0.2}, known_ids=[hash_id("id0")]),
-        thresholds={"unknown_to_model_ratio": 0.9, "new_vs_train_ratio": 0.9, "category_tv_distance": 0.99, "numeric_median_iqr_shift": 99.0, "nonzero_share_shift": 99.0, "missing_ratio_increase": 99.0, "anomaly_row_ratio": 0.99},
+        reference_stats=_reference(
+            flag1_freq={"a": 0.8, "b": 0.2}, known_ids=[hash_id("id0")]
+        ),
+        thresholds={
+            "unknown_to_model_ratio": 0.9,
+            "new_vs_train_ratio": 0.9,
+            "category_tv_distance": 0.99,
+            "numeric_median_iqr_shift": 99.0,
+            "nonzero_share_shift": 99.0,
+            "missing_ratio_increase": 99.0,
+            "anomaly_row_ratio": 0.99,
+        },
     )
     assert clean is not None
     codes = [w["code"] for w in report.warnings]
@@ -158,8 +190,12 @@ def test_recoverable_anomalies_and_metrics():
     neg_w = next(w for w in report.warnings if w["code"] == "negative_event")
     assert neg_w["count"] == 1
     assert report.metrics["new_ids_count"] == 3
-    assert report.metrics["flag1"]["unknown_to_model_count"] == 3  # 0, b, zzz are absent from fit categories [a]
-    assert report.metrics["flag1"]["new_vs_train_count"] == 2  # 0 and zzz are absent from full-train frequencies
+    assert (
+        report.metrics["flag1"]["unknown_to_model_count"] == 3
+    )  # 0, b, zzz are absent from fit categories [a]
+    assert (
+        report.metrics["flag1"]["new_vs_train_count"] == 2
+    )  # 0 and zzz are absent from full-train frequencies
 
 
 def test_drift_boundary_exactly_at_threshold_is_not_exceeded_above_is_warning_and_strict_error():
@@ -167,19 +203,28 @@ def test_drift_boundary_exactly_at_threshold_is_not_exceeded_above_is_warning_an
     exact = _df([_row(id="id0", add2=105.0), _row(id="id1", add2=105.0)])
     report_exact, clean_exact = _validate(exact, reference_stats=ref)
     assert clean_exact is not None
-    assert not any(w.get("code") == "drift_threshold_exceeded" for w in report_exact.warnings)
+    assert not any(
+        w.get("code") == "drift_threshold_exceeded" for w in report_exact.warnings
+    )
 
     above = _df([_row(id="id0", add2=105.1), _row(id="id1", add2=105.1)])
     report_soft, _ = _validate(above, reference_stats=ref)
     assert report_soft.verdict == "accepted_with_warnings"
-    drift_warnings = [w for w in report_soft.warnings if w.get("code") == "drift_threshold_exceeded"]
-    assert drift_warnings and any(w["metric"] == "median_shift_iqr" and w["column"] == "add2" for w in drift_warnings)
+    drift_warnings = [
+        w for w in report_soft.warnings if w.get("code") == "drift_threshold_exceeded"
+    ]
+    assert drift_warnings and any(
+        w["metric"] == "median_shift_iqr" and w["column"] == "add2"
+        for w in drift_warnings
+    )
     assert report_soft.triggered_conditions
 
     report_strict, clean_strict = _validate(above, reference_stats=ref, strict=True)
     assert report_strict.verdict == "rejected"
     assert clean_strict is None
-    assert any(e.get("code") == "drift_threshold_exceeded" for e in report_strict.errors)
+    assert any(
+        e.get("code") == "drift_threshold_exceeded" for e in report_strict.errors
+    )
 
 
 def test_future_nonzero_in_zero_column_triggers_drift_from_zero():
@@ -187,7 +232,11 @@ def test_future_nonzero_in_zero_column_triggers_drift_from_zero():
     df = _df([_row(id="id0", data15=50), _row(id="id1")])
     report, _ = _validate(df, reference_stats=ref)
     assert report.verdict in {"accepted_with_warnings", "rejected"}
-    conds = [c for c in report.triggered_conditions if c["metric"] == "nonzero_share_shift" and c["column"] == "data15"]
+    conds = [
+        c
+        for c in report.triggered_conditions
+        if c["metric"] == "nonzero_share_shift" and c["column"] == "data15"
+    ]
     assert conds and conds[0]["reference"] == 0.0 and conds[0]["observed"] > 0
 
 
@@ -195,7 +244,11 @@ def test_category_frequency_divergence_triggers_drift():
     ref = _reference(flag1_freq={"a": 1.0})
     df = _df([_row(id="id0", flag1="a"), _row(id="id1", flag1="b")])
     report, _ = _validate(df, reference_stats=ref)
-    conds = [c for c in report.triggered_conditions if c["metric"] == "category_tv_distance" and c["column"] == "flag1"]
+    conds = [
+        c
+        for c in report.triggered_conditions
+        if c["metric"] == "category_tv_distance" and c["column"] == "flag1"
+    ]
     assert conds and abs(conds[0]["observed"] - 0.5) < 1e-12
 
 

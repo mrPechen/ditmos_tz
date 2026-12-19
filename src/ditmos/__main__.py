@@ -23,21 +23,33 @@ from ditmos.train import train_pipeline
 
 def _build_parser() -> argparse.ArgumentParser:
     """Собрать парсер CLI-команд обучения, инференса и подготовки среза."""
-    parser = argparse.ArgumentParser(prog="ditmos", description="Device risk scoring pipeline")
+    parser = argparse.ArgumentParser(
+        prog="ditmos", description="Device risk scoring pipeline"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_train = sub.add_parser("train", help="обучить модель на train-срезе T")
     p_train.add_argument("--train", required=True, help="путь к train CSV")
     p_train.add_argument("--artifact-dir", required=True, help="каталог для артефакта")
-    p_train.add_argument("--alert-budget", default="0.05", help="бюджет доли алертов в [0, 1]")
+    p_train.add_argument(
+        "--alert-budget", default="0.05", help="бюджет доли алертов в [0, 1]"
+    )
     p_train.add_argument("--seed", type=int, default=42, help="фиксированный seed")
 
-    p_pred = sub.add_parser("predict", help="применить артефакт к произвольному CSV T+1")
+    p_pred = sub.add_parser(
+        "predict", help="применить артефакт к произвольному CSV T+1"
+    )
     p_pred.add_argument("--model-dir", required=True, help="каталог артефакта модели")
-    p_pred.add_argument("--input", required=True, help="входной CSV без обязательного label")
+    p_pred.add_argument(
+        "--input", required=True, help="входной CSV без обязательного label"
+    )
     p_pred.add_argument("--output", required=True, help="выходной CSV id,score,alert")
-    p_pred.add_argument("--report", default=None, help="куда записать JSON отчёт валидации")
-    p_pred.add_argument("--strict", action="store_true", help="отклонять вход при drift-порогах")
+    p_pred.add_argument(
+        "--report", default=None, help="куда записать JSON отчёт валидации"
+    )
+    p_pred.add_argument(
+        "--strict", action="store_true", help="отклонять вход при drift-порогах"
+    )
 
     p_prep = sub.add_parser("prepare", help="сделать label-free копию среза T+1")
     p_prep.add_argument("--input", required=True, help="исходный CSV")
@@ -49,9 +61,16 @@ def _cmd_train(args: argparse.Namespace) -> int:
     """Обучить модель и сохранить артефакт; вернуть CLI код выхода."""
     read = read_snapshot_csv(args.train, include_label=True)
     if read.read_error or read.duplicate_headers or read.df is None:
-        print(f"train input error: {read.read_error or read.duplicate_headers}", file=sys.stderr)
+        print(
+            f"train input error: {read.read_error or read.duplicate_headers}",
+            file=sys.stderr,
+        )
         return 1 if (read.read_error or "").startswith("file not found") else 2
-    missing = [c for c in ["id", LABEL_COL, *REQUIRED_SNAPSHOT_COLUMNS[1:]] if c not in read.df.columns]
+    missing = [
+        c
+        for c in ["id", LABEL_COL, *REQUIRED_SNAPSHOT_COLUMNS[1:]]
+        if c not in read.df.columns
+    ]
     if missing:
         print(f"train input missing columns: {missing}", file=sys.stderr)
         return 2

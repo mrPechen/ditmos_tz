@@ -100,7 +100,9 @@ def read_snapshot_csv(
             header_text_buffer.seek(0)
             data_stream = header_text_buffer
 
-        if not raw_header or all((h is None or str(h).strip() == "") for h in raw_header):
+        if not raw_header or all(
+            (h is None or str(h).strip() == "") for h in raw_header
+        ):
             return CsvReadResult(df=None, read_error="empty header")
 
         headers = normalize_headers(raw_header)
@@ -124,7 +126,12 @@ def read_snapshot_csv(
                 nrows=(max_rows + 1) if max_rows is not None else None,
             )
         except pd.errors.EmptyDataError:
-            return CsvReadResult(df=None, headers=headers, dropped_columns=dropped, read_error="empty file")
+            return CsvReadResult(
+                df=None,
+                headers=headers,
+                dropped_columns=dropped,
+                read_error="empty file",
+            )
         except Exception as exc:  # malformed CSV etc.
             return CsvReadResult(
                 df=None,
@@ -135,7 +142,12 @@ def read_snapshot_csv(
         if max_rows is not None and len(df) > max_rows:
             raise RowsLimitExceeded(f"row limit exceeded: more than {max_rows} rows")
         if len(df) == 0:
-            return CsvReadResult(df=None, headers=headers, dropped_columns=dropped, read_error="empty file")
+            return CsvReadResult(
+                df=None,
+                headers=headers,
+                dropped_columns=dropped,
+                read_error="empty file",
+            )
         return CsvReadResult(df=df, headers=headers, dropped_columns=dropped)
     finally:
         if opened_file is not None:

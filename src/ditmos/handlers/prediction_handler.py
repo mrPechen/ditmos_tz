@@ -98,7 +98,9 @@ class PredictionHandler:
         evaluation_raw = policy_metrics_raw.get("evaluation")
         policy_metrics = PolicyMetricsSchema(
             type=str(policy_metrics_raw.get("type", data["policy"].get("type", ""))),
-            budget=str(policy_metrics_raw.get("budget", data["policy"].get("budget", ""))),
+            budget=str(
+                policy_metrics_raw.get("budget", data["policy"].get("budget", ""))
+            ),
             evaluation=(
                 PolicyEvaluationSchema.model_validate(evaluation_raw)
                 if isinstance(evaluation_raw, dict)

@@ -122,11 +122,16 @@ def validate_snapshot(
     metrics: dict[str, Any] = {}
 
     for col in dropped_columns or []:
-        warnings.append(_issue("ignored_column", f"column '{col}' is ignored", column=col))
+        warnings.append(
+            _issue("ignored_column", f"column '{col}' is ignored", column=col)
+        )
 
     if read_error:
         errors.append(_issue("read_error", read_error))
-        return ValidationReport(errors=errors, warnings=warnings, verdict="rejected"), None
+        return (
+            ValidationReport(errors=errors, warnings=warnings, verdict="rejected"),
+            None,
+        )
     if duplicate_headers:
         errors.append(
             _issue(
@@ -136,25 +141,40 @@ def validate_snapshot(
                 columns=list(duplicate_headers),
             )
         )
-        return ValidationReport(errors=errors, warnings=warnings, verdict="rejected"), None
+        return (
+            ValidationReport(errors=errors, warnings=warnings, verdict="rejected"),
+            None,
+        )
     if df is None or not isinstance(df, pd.DataFrame):
         errors.append(_issue("read_error", "no input table"))
-        return ValidationReport(errors=errors, warnings=warnings, verdict="rejected"), None
+        return (
+            ValidationReport(errors=errors, warnings=warnings, verdict="rejected"),
+            None,
+        )
 
     # Missing required columns
     missing_cols = [c for c in required if c not in df.columns]
     if missing_cols:
         for c in missing_cols:
-            errors.append(_issue("missing_column", f"required column '{c}' is missing", column=c))
-        return ValidationReport(errors=errors, warnings=warnings, verdict="rejected"), None
+            errors.append(
+                _issue("missing_column", f"required column '{c}' is missing", column=c)
+            )
+        return (
+            ValidationReport(errors=errors, warnings=warnings, verdict="rejected"),
+            None,
+        )
 
     # Extra columns (label is always ignored; dropped_columns may list it)
     known = set(required) | set(dropped_columns or []) | {"label"}
     for col in df.columns:
         if col not in known:
-            warnings.append(_issue("ignored_extra_column", f"column '{col}' is ignored", column=col))
+            warnings.append(
+                _issue("ignored_extra_column", f"column '{col}' is ignored", column=col)
+            )
     if "label" in df.columns and "label" not in (dropped_columns or []):
-        warnings.append(_issue("ignored_column", "column 'label' is ignored", column="label"))
+        warnings.append(
+            _issue("ignored_column", "column 'label' is ignored", column="label")
+        )
 
     n = len(df)
     metrics["rows"] = n
@@ -165,7 +185,12 @@ def validate_snapshot(
     empty_id = id_str == ""
     if empty_id.any():
         errors.append(
-            _issue("empty_id", "empty id values", column=ID_COL, rows=_row_indices(empty_id))
+            _issue(
+                "empty_id",
+                "empty id values",
+                column=ID_COL,
+                rows=_row_indices(empty_id),
+            )
         )
     dup_id = id_str.duplicated(keep=False) & ~empty_id
     if dup_id.any():
@@ -226,7 +251,10 @@ def validate_snapshot(
         clean[flag] = df[flag].map(canonical_category)
 
     if errors:
-        return ValidationReport(errors=errors, warnings=warnings, verdict="rejected"), None
+        return (
+            ValidationReport(errors=errors, warnings=warnings, verdict="rejected"),
+            None,
+        )
 
     clean = clean[required]
 
@@ -289,8 +317,16 @@ def validate_snapshot(
     anomaly_ratio = float(anomaly_mask.mean()) if n else 0.0
     metrics["anomaly_row_ratio"] = anomaly_ratio
 
-    def record_condition(metric_name: str, column: str | None, observed: Any, threshold: Any, reference: Any = None) -> None:
-        cond = _breach(metric_name, column, observed, threshold, reference, strict=strict)
+    def record_condition(
+        metric_name: str,
+        column: str | None,
+        observed: Any,
+        threshold: Any,
+        reference: Any = None,
+    ) -> None:
+        cond = _breach(
+            metric_name, column, observed, threshold, reference, strict=strict
+        )
         triggered.append(cond)
         if strict:
             errors.append(cond)
@@ -298,7 +334,9 @@ def validate_snapshot(
             warnings.append(cond)
 
     if anomaly_ratio > th["anomaly_row_ratio"]:
-        record_condition("anomaly_row_ratio", None, anomaly_ratio, th["anomaly_row_ratio"], 0.0)
+        record_condition(
+            "anomaly_row_ratio", None, anomaly_ratio, th["anomaly_row_ratio"], 0.0
+        )
 
     # New ids relative to full T hashes
     if reference_stats is not None and "known_id_hashes" in reference_stats:
@@ -335,7 +373,13 @@ def validate_snapshot(
                     )
                 )
                 if u_ratio > th["unknown_to_model_ratio"]:
-                    record_condition("unknown_to_model_ratio", flag, u_ratio, th["unknown_to_model_ratio"], 0.0)
+                    record_condition(
+                        "unknown_to_model_ratio",
+                        flag,
+                        u_ratio,
+                        th["unknown_to_model_ratio"],
+                        0.0,
+                    )
         if flag in ref_cat and ref_cat[flag] is not None:
             ref_freq = {str(k): float(v) for k, v in ref_cat[flag].items()}
             ref_set = set(ref_freq)
@@ -356,14 +400,30 @@ def validate_snapshot(
                     )
                 )
                 if n_ratio > th["new_vs_train_ratio"]:
-                    record_condition("new_vs_train_ratio", flag, n_ratio, th["new_vs_train_ratio"], 0.0)
-            obs_counts = values.value_counts(normalize=True) if n else pd.Series(dtype=float)
+                    record_condition(
+                        "new_vs_train_ratio",
+                        flag,
+                        n_ratio,
+                        th["new_vs_train_ratio"],
+                        0.0,
+                    )
+            obs_counts = (
+                values.value_counts(normalize=True) if n else pd.Series(dtype=float)
+            )
             obs_freq = {str(k): float(v) for k, v in obs_counts.items()}
             union = set(ref_freq) | set(obs_freq)
-            tv = 0.5 * sum(abs(obs_freq.get(k, 0.0) - ref_freq.get(k, 0.0)) for k in union)
+            tv = 0.5 * sum(
+                abs(obs_freq.get(k, 0.0) - ref_freq.get(k, 0.0)) for k in union
+            )
             flag_metrics["category_tv_distance"] = float(tv)
             if tv > th["category_tv_distance"]:
-                record_condition("category_tv_distance", flag, float(tv), th["category_tv_distance"], 0.0)
+                record_condition(
+                    "category_tv_distance",
+                    flag,
+                    float(tv),
+                    th["category_tv_distance"],
+                    0.0,
+                )
         if flag_metrics:
             metrics[flag] = flag_metrics
 
@@ -406,15 +466,31 @@ def validate_snapshot(
                 }
             )
             if shift > th["numeric_median_iqr_shift"]:
-                record_condition("median_shift_iqr", col, shift, th["numeric_median_iqr_shift"], ref_med)
+                record_condition(
+                    "median_shift_iqr",
+                    col,
+                    shift,
+                    th["numeric_median_iqr_shift"],
+                    ref_med,
+                )
             if ref_nonzero == 0.0:
                 triggered_nonzero = cur_nonzero > 0.0
             else:
-                triggered_nonzero = abs(cur_nonzero - ref_nonzero) > th["nonzero_share_shift"]
+                triggered_nonzero = (
+                    abs(cur_nonzero - ref_nonzero) > th["nonzero_share_shift"]
+                )
             if triggered_nonzero:
-                record_condition("nonzero_share_shift", col, cur_nonzero, th["nonzero_share_shift"], ref_nonzero)
+                record_condition(
+                    "nonzero_share_shift",
+                    col,
+                    cur_nonzero,
+                    th["nonzero_share_shift"],
+                    ref_nonzero,
+                )
         else:
-            col_metrics.update({"median": None, "median_shift_iqr": None, "nonzero_share": 0.0})
+            col_metrics.update(
+                {"median": None, "median_shift_iqr": None, "nonzero_share": 0.0}
+            )
         metrics.setdefault("numeric", {})[col] = col_metrics
 
     metrics["thresholds"] = dict(th)

@@ -30,7 +30,9 @@ def verify_unlabeled(
     :return: JSON-совместимый отчёт с чек-листом
     """
     artifact = load_artifact(artifact_dir)
-    report, pred = predict_source(input_path, artifact, strict=strict, max_rows=max_rows)
+    report, pred = predict_source(
+        input_path, artifact, strict=strict, max_rows=max_rows
+    )
     if pred is None or report.verdict == "rejected":
         return to_jsonable(
             {
@@ -45,7 +47,9 @@ def verify_unlabeled(
     budget = artifact.policy["budget"]
     expected_k = compute_k(budget, n)
     scores = pred["score"].to_numpy(dtype=float)
-    finite_and_range = bool(np.isfinite(scores).all() and np.all((scores >= 0.0) & (scores <= 1.0)))
+    finite_and_range = bool(
+        np.isfinite(scores).all() and np.all((scores >= 0.0) & (scores <= 1.0))
+    )
     ids = pred["id"].astype(str).tolist()
     ranked = sorted(range(n), key=lambda i: (-float(scores[i]), ids[i]))
     expected_ids = {ids[i] for i in ranked[:expected_k]} if expected_k > 0 else set()

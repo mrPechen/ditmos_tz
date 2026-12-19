@@ -220,7 +220,9 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
 
         add1 = pd.to_numeric(df["add1"], errors="coerce").to_numpy(dtype=float)
         add1_missing = np.isnan(add1)
-        out["add1_log"] = np.where(~add1_missing & (add1 >= 0), np.log1p(np.clip(add1, 0, None)), np.nan)
+        out["add1_log"] = np.where(
+            ~add1_missing & (add1 >= 0), np.log1p(np.clip(add1, 0, None)), np.nan
+        )
         out["add1_is_zero"] = ((~add1_missing) & (add1 == 0)).astype(float)
         out["add1_missing"] = add1_missing.astype(float)
 
@@ -248,5 +250,7 @@ class FeatureTransformer(BaseEstimator, TransformerMixin):
             for cat, arr in cols.items():
                 out[f"{flag}={_safe_name(cat)}"] = arr
 
-        result = pd.DataFrame({col: out[col] for col in self.feature_columns_}, index=df.index)
+        result = pd.DataFrame(
+            {col: out[col] for col in self.feature_columns_}, index=df.index
+        )
         return result

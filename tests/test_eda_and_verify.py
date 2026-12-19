@@ -39,7 +39,9 @@ def test_eda_ignores_test_label_and_computes_split_preview(tmp_path):
     assert res_a["comparison"]["new_ids_in_test"] == 40
     assert "split_preview" in res_a
     sp = res_a["split_preview"]
-    assert sp["fit_rows"] > 0 and sp["calibration_rows"] > 0 and sp["evaluation_rows"] > 0
+    assert (
+        sp["fit_rows"] > 0 and sp["calibration_rows"] > 0 and sp["evaluation_rows"] > 0
+    )
     assert set(sp["positive_rate"].keys()) == {"fit", "calibration", "evaluation"}
     json.dumps(res_a, allow_nan=False)
 
@@ -53,7 +55,16 @@ def test_eda_cli_runs(tmp_path):
     _write_csv(train, tr)
     _write_csv(test, te)
     res = subprocess.run(
-        [sys.executable, "scripts/eda.py", "--train", str(tr), "--test", str(te), "--output", str(out)],
+        [
+            sys.executable,
+            "scripts/eda.py",
+            "--train",
+            str(tr),
+            "--test",
+            str(te),
+            "--output",
+            str(out),
+        ],
         capture_output=True,
         text=True,
     )

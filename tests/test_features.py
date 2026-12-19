@@ -62,10 +62,14 @@ def test_golden_feature_cases_match_hand_calculated_values():
     for _, exp in expected.iterrows():
         actual = out.loc[exp["case_id"], exp["feature"]]
         if exp["expected"] == "nan":
-            assert pd.isna(actual), f"{exp['case_id']}.{exp['feature']} expected NaN, got {actual}"
+            assert pd.isna(
+                actual
+            ), f"{exp['case_id']}.{exp['feature']} expected NaN, got {actual}"
         else:
             expected_val = float(exp["expected"])
-            assert math.isclose(float(actual), expected_val, rel_tol=0, abs_tol=1e-10), (
+            assert math.isclose(
+                float(actual), expected_val, rel_tol=0, abs_tol=1e-10
+            ), (
                 exp["case_id"],
                 exp["feature"],
                 actual,
@@ -151,7 +155,9 @@ def _scalar_reference(rows: list[dict]) -> pd.DataFrame:
         recs["event_count_negative"] = float(negative_count)
         recs["recency_min"] = min(recencies) if recencies else float("nan")
         recs["recency_max"] = max(recencies) if recencies else float("nan")
-        recs["recency_mean"] = sum(recencies) / len(recencies) if recencies else float("nan")
+        recs["recency_mean"] = (
+            sum(recencies) / len(recencies) if recencies else float("nan")
+        )
         add1 = row["add1"]
         add1_missing = add1 is None or (isinstance(add1, float) and math.isnan(add1))
         if add1_missing:
@@ -164,7 +170,11 @@ def _scalar_reference(rows: list[dict]) -> pd.DataFrame:
             recs["add1_is_zero"] = 1.0 if add1 == 0 else 0.0
             recs["add1_missing"] = 0.0
         add2 = row["add2"]
-        recs["add2_missing"] = 1.0 if (add2 is None or (isinstance(add2, float) and math.isnan(add2))) else 0.0
+        recs["add2_missing"] = (
+            1.0
+            if (add2 is None or (isinstance(add2, float) and math.isnan(add2)))
+            else 0.0
+        )
         records.append(recs)
     return pd.DataFrame(records)
 
@@ -236,8 +246,17 @@ def test_changing_future_event_magnitude_does_not_affect_recency_and_aggregates(
     df = pd.DataFrame([a, b])
     tr = FeatureTransformer().fit(df)
     out = tr.transform(df)
-    for col in ["data7_recency", "data2_recency", "event_count_valid", "recency_min", "recency_max", "recency_mean"]:
-        assert (pd.isna(out.loc[0, col]) and pd.isna(out.loc[1, col])) or out.loc[0, col] == out.loc[1, col]
+    for col in [
+        "data7_recency",
+        "data2_recency",
+        "event_count_valid",
+        "recency_min",
+        "recency_max",
+        "recency_mean",
+    ]:
+        assert (pd.isna(out.loc[0, col]) and pd.isna(out.loc[1, col])) or out.loc[
+            0, col
+        ] == out.loc[1, col]
     assert out.loc[0, "data7_future"] == out.loc[1, "data7_future"] == 1
     assert out.loc[0, "event_count_future"] == out.loc[1, "event_count_future"] == 1
 

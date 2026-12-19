@@ -53,7 +53,9 @@ def compute_reference_stats(df: pd.DataFrame) -> dict[str, Any]:
             iqr = q3 - q1
         else:
             median = q1 = q3 = iqr = 0.0
-        nonzero_share = float(((raw != 0) & raw.notna() & np.isfinite(raw)).mean()) if n else 0.0
+        nonzero_share = (
+            float(((raw != 0) & raw.notna() & np.isfinite(raw)).mean()) if n else 0.0
+        )
         missing_ratio = float(raw.isna().mean()) if n else 0.0
         numeric[col] = {
             "median": median,
@@ -70,11 +72,15 @@ def compute_reference_stats(df: pd.DataFrame) -> dict[str, Any]:
             continue
         vals = df[flag].map(canonical_category)
         counts = vals.value_counts(normalize=True)
-        category_frequencies[flag] = {str(k): float(v) for k, v in sorted(counts.items())}
+        category_frequencies[flag] = {
+            str(k): float(v) for k, v in sorted(counts.items())
+        }
 
     known_id_hashes: list[str] = []
     if "id" in df.columns:
-        known_id_hashes = sorted({hash_id("" if pd.isna(v) else str(v).strip()) for v in df["id"].tolist()})
+        known_id_hashes = sorted(
+            {hash_id("" if pd.isna(v) else str(v).strip()) for v in df["id"].tolist()}
+        )
     return {
         "numeric": numeric,
         "category_frequencies": category_frequencies,
