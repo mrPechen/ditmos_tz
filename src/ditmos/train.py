@@ -8,8 +8,30 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from ditmos.policy import DEFAULT_ALERT_BUDGET, apply_policy
-from ditmos.schema import ID_COL, LABEL_COL, TIME_COL
+from sklearn.impute import SimpleImputer
+from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from lightgbm import LGBMClassifier
+
+from ditmos.artifact import ModelArtifact, compute_reference_stats
+from ditmos.features import FeatureTransformer
+from ditmos.policy import (
+    DEFAULT_ALERT_BUDGET,
+    apply_policy,
+    build_policy_dict,
+    validate_budget,
+)
+from ditmos.schema import (
+    FEATURE_SOURCE_COLS,
+    ID_COL,
+    LABEL_COL,
+    REQUIRED_SNAPSHOT_COLUMNS,
+    SCHEMA_VERSION,
+    TIME_COL,
+)
+from ditmos.validation import DEFAULT_THRESHOLDS
 
 
 def compute_metrics(
@@ -120,3 +142,204 @@ def temporal_split(
     assert fit[TIME_COL].max() <= calib[TIME_COL].min()
     assert calib[TIME_COL].max() <= eval_[TIME_COL].min()
     return fit, calib, eval_
+
+
+DEFAULT_LGBM_PARAMS: dict[str, Any] = {
+    "n_estimators": 200,
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "min_child_samples": 50,
+    "subsample": 1.0,
+    "colsample_bytree": 1.0,
+    "n_jobs": 1,
+    "verbose": -1,
+}
+
+
+def _library_versions() -> dict[str, str]:
+    from importlib import metadata
+
+    versions: dict[str, str] = {}
+    for pkg in ["pandas", "numpy", "scikit-learn", "lightgbm", "joblib"]:
+        try:
+            versions[pkg] = metadata.version(pkg)
+        except Exception:
+            versions[pkg] = "unknown"
+    return versions
+
+
+def _fit_baseline(X_fit: pd.DataFrame, y_fit: np.ndarray, seed: int) -> Pipeline:
+    model = Pipeline(
+        [
+            ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
+            ("scaler", StandardScaler()),
+            ("clf", LogisticRegression(max_iter=1000, random_state=seed)),
+        ]
+    )
+    model.fit(X_fit, y_fit)
+    return model
+
+
+def _predict_proba_safe(model: Any, X: pd.DataFrame) -> np.ndarray:
+    probs = model.predict_proba(X)
+    probs = np.asarray(probs, dtype=float)
+    if probs.ndim == 2:
+        return probs[:, 1]
+    return probs
+
+
+def _calibrate(raw_calib: np.ndarray, y_calib: np.ndarray) -> IsotonicRegression:
+    cal = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0)
+    cal.fit(raw_calib, y_calib)
+    return cal
+
+
+def _apply_calibrator(calibrator: IsotonicRegression | None, raw: np.ndarray) -> np.ndarray:
+    if calibrator is None:
+        return np.clip(np.asarray(raw, dtype=float), 0.0, 1.0)
+    return np.clip(np.asarray(calibrator.predict(raw), dtype=float), 0.0, 1.0)
+
+
+def train_pipeline(
+    train_df: pd.DataFrame,
+    *,
+    alert_budget: Any = DEFAULT_ALERT_BUDGET,
+    seed: int = 42,
+    min_category_frequency: float = 0.005,
+    thresholds: dict[str, Any] | None = None,
+    lgbm_params: dict[str, Any] | None = None,
+) -> ModelArtifact:
+    """Train baseline + LightGBM with isolated fit/calibration/evaluation blocks."""
+    dec_budget = validate_budget(alert_budget)
+    policy = build_policy_dict(dec_budget)
+    if not isinstance(train_df, pd.DataFrame):
+        raise TypeError("train_df must be a pandas DataFrame")
+    for col in [ID_COL, LABEL_COL] + list(FEATURE_SOURCE_COLS):
+        if col not in train_df.columns:
+            raise ValueError(f"missing required training column: {col}")
+    if train_df[LABEL_COL].isna().any():
+        raise ValueError("label must not contain missing values")
+
+    th = dict(DEFAULT_THRESHOLDS)
+    if thresholds:
+        th.update({k: float(v) for k, v in thresholds.items()})
+
+    fit_df, calib_df, eval_df = temporal_split(train_df)
+
+    preprocessor = FeatureTransformer(min_category_frequency=min_category_frequency)
+    preprocessor.fit(fit_df)
+
+    X_fit = preprocessor.transform(fit_df)
+    X_calib = preprocessor.transform(calib_df)
+    X_eval = preprocessor.transform(eval_df)
+    y_fit = fit_df[LABEL_COL].to_numpy(dtype=int)
+    y_calib = calib_df[LABEL_COL].to_numpy(dtype=int)
+    y_eval = eval_df[LABEL_COL].to_numpy(dtype=int)
+    ids_eval = eval_df[ID_COL].astype(str).tolist()
+
+    # Baseline model and calibrator (frozen on fit/calibration only)
+    baseline = _fit_baseline(X_fit, y_fit, seed)
+    base_raw_calib = _predict_proba_safe(baseline, X_calib)
+    base_calibrator = _calibrate(base_raw_calib, y_calib)
+    base_raw_eval = _predict_proba_safe(baseline, X_eval)
+    base_cal_eval = _apply_calibrator(base_calibrator, base_raw_eval)
+
+    # Final model: fixed params/iterations, no eval usage
+    params = dict(DEFAULT_LGBM_PARAMS)
+    if lgbm_params:
+        params.update(lgbm_params)
+    params["random_state"] = seed
+    final_model = LGBMClassifier(**params)
+    final_model.fit(X_fit, y_fit)
+    final_raw_calib = _predict_proba_safe(final_model, X_calib)
+    final_calibrator = _calibrate(final_raw_calib, y_calib)
+    final_raw_eval = _predict_proba_safe(final_model, X_eval)
+    final_cal_eval = _apply_calibrator(final_calibrator, final_raw_eval)
+
+    baseline_metrics = {
+        "raw": compute_metrics(y_eval, base_raw_eval, dec_budget, ids_eval),
+        "calibrated": compute_metrics(y_eval, base_cal_eval, dec_budget, ids_eval),
+    }
+    final_metrics = {
+        "raw": compute_metrics(y_eval, final_raw_eval, dec_budget, ids_eval),
+        "calibrated": compute_metrics(y_eval, final_cal_eval, dec_budget, ids_eval),
+    }
+
+    reference_stats = compute_reference_stats(train_df)
+    known_ids = list(reference_stats.get("known_id_hashes", []))
+
+    split_info = {
+        "fit_rows": int(len(fit_df)),
+        "calibration_rows": int(len(calib_df)),
+        "evaluation_rows": int(len(eval_df)),
+        "fit_data16": [float(fit_df[TIME_COL].min()), float(fit_df[TIME_COL].max())],
+        "calibration_data16": [float(calib_df[TIME_COL].min()), float(calib_df[TIME_COL].max())],
+        "evaluation_data16": [float(eval_df[TIME_COL].min()), float(eval_df[TIME_COL].max())],
+        "positive_rate": {
+            "fit": float(fit_df[LABEL_COL].mean()),
+            "calibration": float(calib_df[LABEL_COL].mean()),
+            "evaluation": float(eval_df[LABEL_COL].mean()),
+        },
+    }
+
+    final_eval = final_metrics["calibrated"]
+    policy_metrics = {
+        "type": policy["type"],
+        "budget": policy["budget"],
+        "evaluation": {
+            "n_rows": final_eval["n_rows"],
+            "alert_count": final_eval["alert_count"],
+            "alert_share": final_eval["alert_share"],
+            "recall": final_eval["recall"],
+            "precision": final_eval["precision"],
+            "positive_rate": final_eval["positive_rate"],
+        },
+    }
+
+    metrics = {
+        "definitions": {
+            "pr_auc": "average_precision_score",
+            "roc_auc": "sklearn.metrics.roc_auc_score",
+            "brier": "mean((score - label)^2)",
+        },
+        "split": split_info,
+        "baseline": baseline_metrics,
+        "final": final_metrics,
+        "calibration": {
+            "method": "isotonic",
+            "final_brier_before": final_metrics["raw"]["brier"],
+            "final_brier_after": final_metrics["calibrated"]["brier"],
+            "baseline_brier_before": baseline_metrics["raw"]["brier"],
+            "baseline_brier_after": baseline_metrics["calibrated"]["brier"],
+        },
+        "policy": policy_metrics,
+    }
+
+    schema = {
+        "schema_version": SCHEMA_VERSION,
+        "required_columns": list(REQUIRED_SNAPSHOT_COLUMNS),
+        "source_columns": list(FEATURE_SOURCE_COLS),
+        "feature_columns": list(preprocessor.feature_columns_),
+        "time_column": TIME_COL,
+    }
+    metadata = {
+        "seed": int(seed),
+        "schema_version": SCHEMA_VERSION,
+        "alert_budget": str(dec_budget),
+        "min_category_frequency": float(min_category_frequency),
+        "lgbm_params": {k: v for k, v in params.items()},
+        "library_versions": _library_versions(),
+        "thresholds": dict(th),
+    }
+    return ModelArtifact(
+        model=final_model,
+        preprocessor=preprocessor,
+        calibrator=final_calibrator,
+        schema=schema,
+        reference_stats=reference_stats,
+        known_id_hashes=known_ids,
+        policy=policy,
+        metrics=metrics,
+        metadata=metadata,
+        thresholds=th,
+    )

@@ -31,6 +31,8 @@ def make_synthetic_train(n: int = 300, seed: int = 42, informative: bool = True)
         row = {ID_COL: f"dev{i:05d}", LABEL_COL: label}
         for c in DATA_COLS:
             row[c] = 0
+        for i_flag in range(1, 20):
+            row[f"flag{i_flag}"] = "0"
         row[TIME_COL] = t
         row["data18"] = t - int(rng.integers(10, 400))
         if rng.random() < 0.85:
