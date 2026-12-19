@@ -255,3 +255,21 @@ def test_source_feature_columns_constant_excludes_label():
     assert "data16" in source_feature_columns()
     assert set(FEATURE_SOURCE_COLS) == set(source_feature_columns())
     assert len(FLAG_COLS) == 19
+
+
+def test_serialized_transformer_roundtrip(tmp_path):
+    import joblib
+
+    df = _train_frame(
+        [
+            _row(data16=100, data7=80, data18=20, flag1="a", add1=0, add2=10),
+            _row(data16=120, data7=0, data18=10, flag1="b", add1=5, add2=2),
+        ]
+    )
+    tr = FeatureTransformer().fit(df)
+    expected = tr.transform(df)
+    path = tmp_path / "tr.joblib"
+    joblib.dump(tr, path)
+    loaded = joblib.load(path)
+    actual = loaded.transform(df)
+    pd.testing.assert_frame_equal(expected, actual)

@@ -1,0 +1,28 @@
+{
+  "kind": "regression_golden",
+  "origin": "generated after normative tests passed from reviewed implementation",
+  "generator": "make_mini_batch",
+  "n": 100,
+  "seed": 777,
+  "train_fixture": "make_synthetic_train(n=300, seed=42, informative=True)",
+  "model_seed": 7,
+  "alert_budget": "0.05",
+  "schema_version": "1.0",
+  "lgbm_params": {
+    "n_estimators": 12,
+    "num_leaves": 7,
+    "min_child_samples": 5
+  },
+  "min_category_frequency": 0.005,
+  "library_versions": {
+    "pandas": "2.3.3",
+    "numpy": "2.5.5",
+    "scikit-learn": "1.10.0",
+    "lightgbm": "4.7.0",
+    "joblib": "1.6.0"
+  },
+  "tolerance": {
+    "score_abs_tol": 1e-06,
+    "rel_tol": 0
+  }
+}
