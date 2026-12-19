@@ -1,0 +1,6 @@
+case_id,data16,data7,data2,data18,flag1,add1,add2
+past,100,80,0,20,a,0,10
+future,100,120,-5,0,a,9,
+boundary,50,50,50,50,b,1,
+zeros,10,0,0,0,a,,
+unknown_flag,100,80,0,20,zzz,0,10

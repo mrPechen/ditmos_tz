@@ -1,0 +1,32 @@
+{
+  "tie_break_budget_0_4": {
+    "budget": 0.4,
+    "ids": ["a", "b", "c", "d", "e"],
+    "scores": [0.9, 0.5, 0.7, 0.7, 0.1],
+    "expected_alerts": [1, 0, 1, 0, 0]
+  },
+  "small_batch": {
+    "budget": 0.2,
+    "ids": ["x", "y", "z"],
+    "scores": [0.9, 0.8, 0.7],
+    "expected_alerts": [0, 0, 0]
+  },
+  "zero_budget": {
+    "budget": 0.0,
+    "ids": ["x", "y"],
+    "scores": [0.9, 0.8],
+    "expected_alerts": [0, 0]
+  },
+  "input_order_preserved": {
+    "budget": 0.5,
+    "ids": ["z", "a", "m", "b"],
+    "scores": [0.1, 0.9, 0.8, 0.2],
+    "expected_alerts": [0, 1, 1, 0]
+  },
+  "one_object_budget_one": {
+    "budget": 1.0,
+    "ids": ["only"],
+    "scores": [0.3],
+    "expected_alerts": [1]
+  }
+}
