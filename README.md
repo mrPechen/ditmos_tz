@@ -4,7 +4,7 @@
 
 ## Быстрый старт
 
-Требуется `uv` и Python 3.11+ (проект проверен на 3.12). Сырые CSV в репозиторий не коммитятся: положите их в `data/raw/` или передайте пути параметрами.
+Требуется `uv` и Python 3.11+ (проект проверен на 3.12); для запуска только API достаточно Docker (`docker compose up --build`, см. ниже). Сырые CSV в репозиторий не коммитятся: положите их в `data/raw/` или передайте пути параметрами.
 
 ```bash
 uv sync --frozen
@@ -89,7 +89,7 @@ docker compose up --build
 
 - `src/ditmos/` — ядро: `schema.py`, `features.py`, `validation.py`, `policy.py`, `artifact.py`, `train.py`, `predict.py`, `io.py`, `utils.py`, CLI `__main__.py`.
 - FastAPI по слоям: `api.py` (app/lifespan/middleware), `config.py`, `middleware.py` (ASGI-лимит тела), `routers/` (тонкие роуты), `handlers/` (оркестрация, HTTP-маппинг, Pydantic-ответы), `services/` (тяжёлое синхронное ядро), `schemas/` (CamelSchema DTO), `exceptions.py`.
-- `scripts/` — `eda.py`, `verify_unlabeled.py`, `policy_curve.py`.
+- `scripts/` — `eda.py`, `verify_unlabeled.py`, `policy_curve.py`, `survival_hypothesis.py`, `model_experiments.py`.
 - `tests/` — pytest-тесты, `tests/golden/` — нормативные и регрессионные эталоны (см. `tests/golden/README.md`).
 - `openspec/changes/device-risk-scoring-service/` — proposal/specs/design/tasks.
 - `artifacts/`, `data/raw/` — gitignored (генерируемые артефакты и входные данные).
