@@ -241,6 +241,7 @@ def validate_snapshot(
                     f"missing values in '{col}'",
                     column=col,
                     rows=_row_indices(missing),
+                    count=int(missing.sum()),
                     ratio=float(missing.mean()),
                 )
             )
@@ -251,6 +252,7 @@ def validate_snapshot(
                     f"column '{col}' is fully empty",
                     column=col,
                     rows=_row_indices(missing),
+                    count=int(missing.sum()),
                     ratio=1.0,
                 )
             )
@@ -268,6 +270,7 @@ def validate_snapshot(
                     f"events after data16 in '{col}' are masked",
                     column=col,
                     rows=_row_indices(future),
+                    count=int(future.sum()),
                     ratio=float(future.mean()),
                 )
             )
@@ -278,6 +281,7 @@ def validate_snapshot(
                     f"negative event timestamps in '{col}' are masked",
                     column=col,
                     rows=_row_indices(negative),
+                    count=int(negative.sum()),
                     ratio=float(negative.mean()),
                 )
             )

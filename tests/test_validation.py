@@ -155,6 +155,8 @@ def test_recoverable_anomalies_and_metrics():
     assert clean is not None
     codes = [w["code"] for w in report.warnings]
     assert "negative_event" in codes and "future_event" in codes
+    neg_w = next(w for w in report.warnings if w["code"] == "negative_event")
+    assert neg_w["count"] == 1
     assert report.metrics["new_ids_count"] == 3
     assert report.metrics["flag1"]["unknown_to_model_count"] == 3  # 0, b, zzz are absent from fit categories [a]
     assert report.metrics["flag1"]["new_vs_train_count"] == 2  # 0 and zzz are absent from full-train frequencies
